@@ -441,6 +441,16 @@ def extract_sced_skit():
     #json.dump(json_data, json_file2, indent=4)
     json.dump(sced_data, sced_file, indent=4)
 
+def sced_walker():
+    """psp/tools/psp_sced.py: the SCED instruction walker (PS2 and PSP share
+    the bytecode)."""
+    tools = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         '..', '..', 'psp', 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import psp_sced
+    return psp_sced
+
 def insert_sced(skit=False):
     json_file = open('TBL.json', 'r')
     sced_json = open('SCED.json', 'r')
@@ -455,6 +465,7 @@ def insert_sced(skit=False):
     
     mkdir('SCED_NEW/')
 
+    walker = sced_walker()
     speed_table = skit_speed.load_table() if skit else None
     speed_report = []
 
@@ -542,10 +553,16 @@ def insert_sced(skit=False):
                 f'SCED text-pointer range'
             )
 
-        sced.seek(8, 0)
-        pointer_block = struct.unpack('<L', sced.read(4))[0]
         sced.seek(0, 0)
-        header = sced.read(pointer_block)
+        original = sced.read()
+        pointer_block = struct.unpack_from('<L', original, 8)[0]
+        header = original[:pointer_block]
+
+        # Unpack SCED takes every F8 byte for a text reference, also one that
+        # is part of another instruction (the blacksmith in 06353: the jump
+        # F2 F8 17). Such a record stays in the text file, but writing its
+        # offset would damage the program, so it is left out here.
+        real_fields = walker.text_operands(original)
 
         if skit:
             header = bytearray(header)
@@ -559,8 +576,9 @@ def insert_sced(skit=False):
 
         pos = 1
         for i in range(len(txts)):
-            o.seek(sced_data[name][i], 0)
-            o.write(struct.pack('<H', pos))
+            if sced_data[name][i] in real_fields:
+                o.seek(sced_data[name][i], 0)
+                o.write(struct.pack('<H', pos))
             pos += sizes[i]
 
         o.seek(pointer_block + 1, 0)
@@ -579,6 +597,14 @@ def insert_sced(skit=False):
             )
 
         o.close()
+
+        # Only text references (and skit speed bytes) may differ from the
+        # original program; anything else freezes or breaks the scene.
+        with open('SCED_NEW/' + name, 'rb') as check:
+            try:
+                walker.validate_code_changes(original, check.read(), speeds=skit)
+            except ValueError as error:
+                raise RuntimeError(f'{name}: {error}')
 
     if skit:
         speeds = {}
