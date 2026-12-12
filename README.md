@@ -18,7 +18,7 @@ Destiny II" in North America) and not the PS1 Tales of Destiny.
 
 | Version | Latest release | State |
 |---|---|---|
-| PS2 (SLPS-25172) | **QS v1.3.7** | **Complete.** The whole game is English, including subtitles for the spoken battle lines. |
+| PS2 (SLPS-25172) | **QS v1.3.9** | **Complete.** The whole game is English, including subtitles for the spoken battle lines. |
 | PSP (ULJS-00097) | **v0.3.9** | **Playable in emulators, on a PS Vita and, by a first report, on a real PSP.** Story, skits, movies, battle subtitles, world map and almost every menu are English; a few areas are still Japanese (listed below). |
 
 ### PS2
@@ -61,6 +61,23 @@ Known limits:
   showed it as a blue disc (pnvnd; it worked after burning with ImgBurn).
   Since v1.3.1 the patched disc has the retail disc structure; a PS3 test
   is still owed.
+
+New in v1.3.9 (12 December 2026): the blacksmith in Smith's Tent no longer
+freezes the game (reported by DrandalZ on a PS3, rpger900 on PCSX2 and nks).
+The same hidden damage sat in 15 more field scripts (Aigrette, Frostheim,
+Heidelberg, Hope Town, Dycroft, the ferry and others) and is repaired too.
+Every enemy has one name now: 46 were called one thing in the list at the
+start of a battle and another in the battle (Geek / Gieque, Mulligan /
+Maurrigan). Chests with Gald and the choice for a Lens chest that holds too
+much are English, the Aquaveil monument shows all its letters, Plate Mail
+and Tuna have their own descriptions back, menus no longer mix in wide
+capital letters (the Neuestadt ferry, the blacksmith), and the story lines
+about Nanaly's little brother say "he".
+
+New in v1.3.8 (28 November 2026): the Refine screen says "Lens A1 B0 Own
+100" (needed for Result A, for Result B, owned), four skit titles that sat
+one skit too early moved to the right skit, Forneus' tentacles are called
+"Forneus Tail" in battle, and a few lines follow the last playtest notes.
 
 New in v1.3.7 (25 November 2026): the battle subtitles are back (in
 v1.3.5 and v1.3.6 none showed: the subtitle code expected exactly four
@@ -394,7 +411,7 @@ One command runs every step below in order, with no GUI, on Windows,
 Linux or macOS:
 
 ```
-python ps2/build_ps2.py --japanese-iso "Tales of Destiny 2 (Japan).iso" --cless-iso "Tales of Destiny 2 (Eng-cless patch).iso" --movie-fpb MOVIE.FPB --version 1.3.7 --out tod2_ps2_en.iso
+python ps2/build_ps2.py --japanese-iso "Tales of Destiny 2 (Japan).iso" --cless-iso "Tales of Destiny 2 (Eng-cless patch).iso" --movie-fpb MOVIE.FPB --version 1.3.9 --out tod2_ps2_en.iso
 ```
 
 * `--cless-iso` is the build base: the ISO with the old (2008) Cless
@@ -435,11 +452,11 @@ The manual steps (details in `ps2/menu/README.md`, "Applying it", and
    python ps2/menu/sfm_text.py build ps2/PyTOD2/FPB
    python ps2/menu/enemy_text.py build ps2/PyTOD2/FPB
    python ps2/menu/battle_subs.py build ps2/PyTOD2/FPB
-   python ps2/menu/title_credit.py ps2/PyTOD2/FPB --version 1.3.7
+   python ps2/menu/title_credit.py ps2/PyTOD2/FPB --version 1.3.9
    python ps2/menu/patch_slps_titles.py ps2/PyTOD2/SLPS_251.72
    python ps2/menu/skit_indicator.py build ps2/PyTOD2/FPB ps2/PyTOD2/SLPS_251.72
    ```
-   `title_credit.py` draws "Green Gel v1.3.7" under the title menu; the game
+   `title_credit.py` draws "Green Gel v1.3.9" under the title menu; the game
    shows only 96 pixels of that line, so the tool refuses wider labels.
 4. Pack FPB. It writes `FILE_NEW.FPB` and `new_SLPS_251.72`; those two
    (renamed to `FILE.FPB` and `SLPS_251.72`) go into the ISO. Do
@@ -496,7 +513,7 @@ One command per platform builds, checks and packs a release:
 
 ```
 python -m pip install py7zr
-python scripts/make_release.py ps2 --version 1.3.7
+python scripts/make_release.py ps2 --version 1.3.9
 python scripts/make_release.py psp --version 0.3.9
 ```
 

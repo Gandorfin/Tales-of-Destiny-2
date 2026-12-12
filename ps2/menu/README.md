@@ -57,7 +57,7 @@ python ps2/menu/patch_menu_text.py ps2/PyTOD2/FPB
 python ps2/menu/sfm_text.py build ps2/PyTOD2/FPB
 python ps2/menu/enemy_text.py build ps2/PyTOD2/FPB
 python ps2/menu/battle_subs.py build ps2/PyTOD2/FPB
-python ps2/menu/title_credit.py ps2/PyTOD2/FPB --version 1.3.7
+python ps2/menu/title_credit.py ps2/PyTOD2/FPB --version 1.3.9
 python ps2/menu/patch_slps_titles.py ps2/PyTOD2/SLPS_251.72
 python ps2/menu/skit_indicator.py build ps2/PyTOD2/FPB ps2/PyTOD2/SLPS_251.72
 ```
@@ -70,7 +70,7 @@ python ps2\menu\patch_menu_text.py ps2\PyTOD2\FPB
 python ps2\menu\sfm_text.py build ps2\PyTOD2\FPB
 python ps2\menu\enemy_text.py build ps2\PyTOD2\FPB
 python ps2\menu\battle_subs.py build ps2\PyTOD2\FPB
-python ps2\menu\title_credit.py ps2\PyTOD2\FPB --version 1.3.7
+python ps2\menu\title_credit.py ps2\PyTOD2\FPB --version 1.3.9
 python ps2\menu\patch_slps_titles.py ps2\PyTOD2\SLPS_251.72
 python ps2\menu\skit_indicator.py build ps2\PyTOD2\FPB ps2\PyTOD2\SLPS_251.72
 ```
@@ -137,7 +137,7 @@ to before it relocates anything.
 
 `title_credit.py` is the title screen: the two copyright lines under the
 menu are a 384x32 texture in `00021.pak3`, not text. The tool redraws the
-first line (the Japanese designer credit) as "Green Gel v1.3.7" and keeps
+first line (the Japanese designer credit) as "Green Gel v1.3.9" and keeps
 the Namco line; give it the version you are releasing. The title screen
 draws that first line as a sprite about 96 pixels wide (the width of the
 Japanese credit), which is why the label is short and condensed and why the
@@ -171,7 +171,7 @@ rebuilt. The full sequence, with the PyTOD2 button names:
    and `python ps2\menu\enemy_text.py build ps2\PyTOD2\FPB` (enemy artes)
    and `python ps2\menu\battle_subs.py build ps2\PyTOD2\FPB` (battle subtitles)
    and `python ps2\menu\skit_indicator.py build ps2\PyTOD2\FPB ps2\PyTOD2\SLPS_251.72` (skit indicator)
-   and `python ps2\menu\title_credit.py ps2\PyTOD2\FPB --version 1.3.7`
+   and `python ps2\menu\title_credit.py ps2\PyTOD2\FPB --version 1.3.9`
    (the patch name on the title screen, with the version being released).
 3. Make sure `new_SLPS_251.72` exists next to `SLPS_251.72` (Pack FPB
    writes the new pointer table into it), then
@@ -535,6 +535,14 @@ one character, and `0xCFCF0`, the whole party) are rewritten in place
 within the Japanese byte length, the name and title codes kept byte for
 byte: "Kyle got / the title "Swordian Master"" and "Kyle's party got
 titles". Re-running is safe; any other bytes there stop the step.
+
+The chest messages are a small SCED script inside the executable (file
+`0xCFA40`, text at `+0x7D`). The 2008 patch left two of its text references
+on Japanese: the chest with Gald (`0xCFA8C`) and the choice when a chest
+holds more Lens than fit (`0xCFA9E`). The step points the first at the
+unused "Obtained N Gald." and writes the choice in English (`0xCFBF3`). It
+also repairs two item descriptions whose pointers led into the middle of
+another text, Plate Mail (`0xC1FE8`) and Tuna (`0xC0B58`).
 
 ## Battle cut-in names of the party artes (`slps_artes.py`)
 

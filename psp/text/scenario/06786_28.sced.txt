@@ -743,9 +743,9 @@ the priest's judgment is correct.
 #その症状の病は
 #奇跡でも起きないかぎり
 #助かることはないでしょう････
-With the symptoms she shows,
+With the symptoms he shows,
 unless a miracle occurs,
-I don't believe she can be saved...
+I don't believe he can be saved...
 -----------------------
 <Kyle>
 -----------------------
@@ -759,7 +759,7 @@ any other way!?
 #おねがいします！
 #どうしても、たすけてやりたいんです!!
 Please!
-I have to save her, no matter what!!
+I have to save him, no matter what!!
 -----------------------
 #････あとは、あなたがたが
 #奇跡を起こすしかありません････
@@ -893,7 +893,7 @@ flower bloom, I swear it!
 #こんないっしょうけんめいになるのか
 #よくわかんねえけど････
 I don't really get why
-I'm going so hard for that girl...
+I'm going so hard for that boy...
 or why I care this much, but...
 -----------------------
 <Loni>
@@ -901,7 +901,7 @@ or why I care this much, but...
 #でも、どうしても
 #助けてやりたいんです!!
 I just...
-I have to save her!!
+I have to save him!!
 -----------------------
 #････わかりました
 #もし、花を咲かせることができたなら
@@ -956,7 +956,7 @@ Acquired Bellseria secret remedy.
 #これさえあれば
 #病気はなおるんだね？
 With this,
-her illness will be cured, right?
+his illness will be cured, right?
 -----------------------
 #いいえ････
 #この薬を飲ませると患者の
@@ -969,10 +969,10 @@ functions will temporarily decline.
 #だれかが数日間、寝ずの看病を
 #する必要があるわ
 During that time, to keep
-her condition from suddenly
+his condition from suddenly
 worsening, someone will need
 to stay awake for several days
-and nurse her without rest.
+and nurse him without rest.
 -----------------------
 <Loni>
 -----------------------
@@ -981,7 +981,7 @@ and nurse her without rest.
 #この薬をあの子にとどけてやるとするか
 Trouble till the very end, huh...
 Well, anyway. Let's get this
-medicine to that girl.
+medicine to that boy.
 -----------------------
 #････うん！
 #よろしくね、<Kyle>！

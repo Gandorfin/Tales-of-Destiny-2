@@ -64,8 +64,9 @@ DEFAULT_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'enemy_tr
 NAMES_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'enemy_names.csv')
 # The text opcode 0A and its argument byte.  The lookahead only consumes the
 # 0A, so "0A 0A 07 <text>" (an operand 0A right before the opcode, as in
-# 08525.pak1 0x24C) still finds the literal at the second 0A.
-LITERAL = re.compile(rb'\x0a(?=[\x00-\x0f])')
+# 08525.pak1 0x24C) still finds the literal at the second 0A.  The argument
+# goes up to 0x19 (Halphas' メルトダウン, 08180.pak1 0x9C0).
+LITERAL = re.compile(rb'\x0a(?=[\x00-\x1f])')
 JP = re.compile(r'[぀-ヿ一-鿿]')
 
 # Glyph table for the battle scripts: TBL.json (via md1text) plus the 522
@@ -88,6 +89,56 @@ NAME_FIELD = 24          # enemy-pack name field: name, NUL padding, one data by
 FORMER_ENEMY_NAMES = {
     'リムル': ('Limule', 'Limura', 'Rhym', 'Rimuru'),
     'ショヴスリ': ('Shovsri',),        # 1.3.7 and older; the 2008 packs say Chauve-souris
+    # 1.3.8 and older showed one name in the list at the start of a battle and
+    # another in the battle itself (DrandalZ: Geek / Gieque, Mulligan /
+    # Maurrigan, Element Moose / Elemental Mousse).  The battle names come from
+    # the 2008 patch.  Both spellings lead to the one name in enemy_names.csv.
+    'パラサイトウィード': ('Parasitic Weed',),
+    'リザードマン': ('Lizard Man',),
+    'ギガントード': ('Gigan Toad',),
+    'ザグナル': ('Zagnal',),
+    'クラムボン': ('Clamp-on',),
+    'スペクター': ('Spector',),
+    'サンドウォーム': ('Sand Worm',),
+    'ハウゼルエッグ': ('Hausel Egg',),
+    'ビヤーキー': ('Byahkee',),
+    'オウドゴッギー': ('Oud Goggy',),
+    'ギャザー': ('Gazer',),
+    'グラシャラボラス': ('Glasya Labolas',),
+    'ウィルオウィスプ': ("Will 'O Wisp", 'Will-o-Wisp',),
+    'ブルートリップ': ('Blue Trip',),
+    'フレイミーズ': ('Flaemis',),
+    'エルレイン': ('Elraine',),
+    'オークロット': ('Oakrot',),
+    'ウェアラット': ('Were-Rat',),
+    'ストーアウォーム': ('Stoa Worm',),
+    'シースラッグ': ('Seaslug',),
+    'メルドウォーム': ('Meld Worm',),
+    'ストームライダー': ('Stormrider',),
+    'フラッガー': ('Flagger',),
+    'ロック': ('Rock',),
+    'ジャンヴァバン': ('Jean Vaban',),
+    'ラクシャサ': ('Rakshasha',),
+    'ケイブファンガー': ('Cave Funguar',),
+    'ギーク': ('Geek',),
+    'イースター': ('Easter',),
+    'リパーシックル': ('Ripper Sickle',),
+    'セントエルモ': ('Saint Elmo',),
+    'フレスヴェルグ': ('Hraesvelg',),
+    'ミルメコレオ': ('Myrmecoleon',),
+    'リントブルム': ('Lindwurm',),
+    'トゥルーマジック': ('True Magick',),
+    'カーカー': ('Cawker',),
+    'ラーバウォーム': ('Lava Worm',),
+    'アダマントータス': ('Adamantoise',),
+    'ラーバモス': ('Lava Moth',),
+    'ドラゴントゥース': ("Dragon's Tooth",),
+    'ニャルラトホテプ': ('Nyarlthotep',),
+    'ゴッドハンド': ('Godhand',),
+    'マリガン': ('Mulligan', 'Maurrigan',),
+    'エレメントムース': ('Element Moose', 'Element Mousse',),
+    'ディアボロス': ('Diablos',),
+    'マグナディウエス': ('Magnadius',),
 }
 
 # Name fields that the 2008 patch filled with the wrong English, per pack
@@ -97,6 +148,9 @@ FORMER_ENEMY_NAMES = {
 PACK_NAME_FIXES = {
     '08185.pak1': {1: {'Forneus': 'Forneus Tail'}},
     '08186.pak1': {4: {'Forneus': 'Forneus Tail'}},
+    # one pack each where the 2008 patch wrote another enemy's name
+    '08380.pak1': {5: {'Priestess': 'Priest'}},                  # プリースト
+    '08624.pak1': {1: {'Ice Elemental': 'Earth Elemental'}},     # アースエレメンタル
 }
 
 

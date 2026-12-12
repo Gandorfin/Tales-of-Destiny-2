@@ -81,7 +81,7 @@ Option
 -----------------------
 #<03:00000000>　はい　
 #　いいえ　
-<03:00000000> Yes
+<03:00000000>Yes
 No
 -----------------------
 #ごゆっくりお休みください
@@ -154,7 +154,7 @@ Option
 #　<0B:00000001>{14}{25}{D6}{C0}本まとめて買う（{14}{35}{D0}{C0}ガルド）<0B:00000000>　
 #　リファイン講座　
 #　いらない　
-<03:00000000> Buy
+<03:00000000>Buy
 Buy in bulk: <0B:00000001>{14}{25}{D6}{C0} ({14}{35}{D0}{C0}<0B:00000000> Gald)
 Refine Guide
 No thanks
@@ -164,7 +164,7 @@ Option
 #<03:00000000>　買う　
 #　リファイン講座　
 #　いらない　
-<03:00000000> Buy
+<03:00000000>Buy
 Refine Guide
 No thanks
 -----------------------
@@ -186,7 +186,7 @@ Option
 -----------------------
 #<03:00000000>　聞きたい　
 #　聞きたくない　
-<03:00000000> Yes
+<03:00000000>Yes
 No
 -----------------------
 #何について知りたいですか？
@@ -198,7 +198,7 @@ Option
 #　５、装飾品のリファイン　
 #　６、リファインできない装備品について　
 #　前のページ　
-<03:00000000> 4. About Slots
+<03:00000000>4. About Slots
 5. Refining Accessories
 6. Equipment That Cannot Be Refined
 Previous Page
@@ -209,7 +209,7 @@ Option
 #　２、アイテムの変化　　　　　　　　　　
 #　３、装備品の合成　
 #　次のページ　
-<03:00000000> 1. What Is Refining?
+<03:00000000>1. What Is Refining?
 2. Item Transformations
 3. Equipment Synthesis
 Next Page
@@ -614,7 +614,7 @@ Info
 #<03:00000000>現在、{18}{45}{DC}{C0}です
 #完成まで<0B:00000001>{14}{26}{04}{C0}分{14}{26}{02}{C0}<0B:00000000>秒かかります
 <03:00000000>Currently {18}{45}{DC}{C0}.
-Will take <0B:00000001>{14}{26}{04}{C0} min {14}{26}{02}{C0} sec<0B:00000000> to complete.
+Will take <0B:00000001><0B:00000000>{14}{26}{04}{C0} min {14}{26}{02}{C0} sec to complete.
 -----------------------
 #いくら援助してくれますか？
 #<size:00000100>現在の所持金<0B:00000001>{14}{34}{04}{C0}ガルド<0B:00000000> 
@@ -627,10 +627,10 @@ Option
 #　　10000ガルド
 #　100000ガルド
 #1000000ガルド<0B:00000000>
-<0B:00000001><03:00000000> 1,000 Gald
+<0B:00000001><03:00000000><0B:00000000>1,000 Gald
 10,000 Gald
 100,000 Gald
-1,000,000 Gald<0B:00000000>
+1,000,000 Gald
 -----------------------
 #お金が足りません
 Not enough money.
@@ -663,7 +663,7 @@ Option
 #<03:00000000>　変更する　
 #　製作をやめる　
 #　なんでもない　
-<03:00000000> Change order
+<03:00000000>Change order
 Stop crafting
 Never mind
 -----------------------
@@ -674,7 +674,7 @@ Option
 -----------------------
 #<03:00000000>　武器　
 #　防具　
-<03:00000000> Weapons
+<03:00000000>Weapons
 Armor
 -----------------------
 Option
@@ -683,7 +683,7 @@ Option
 #　両手（<Loni>用）　
 #　杖（<Reala>、<Harold>用）　
 #　弓（<Nanaly>用）　
-<03:00000000> Sword (for <Kyle>, <Judas>)
+<03:00000000>Sword (for <Kyle>, <Judas>)
 Two-handed (for <Loni>)
 Staff (for <Reala>, <Harold>)
 Bow (for <Nanaly>)
@@ -694,7 +694,7 @@ Option
 #　服（<Reala>、<Nanaly>、<Harold>用）　
 #　兜（<Kyle>、<Loni>、<Judas>用）　
 #　冠（<Reala>、<Nanaly>、<Harold>用）　
-<03:00000000> Armor (<Kyle>, <Loni>, <Judas>)
+<03:00000000>Armor (<Kyle>, <Loni>, <Judas>)
 Clothes (<Reala>, <Nanaly>, <Harold>)
 Helmet (<Kyle>, <Loni>, <Judas>)
 Crown (<Reala>, <Nanaly>, <Harold>)
