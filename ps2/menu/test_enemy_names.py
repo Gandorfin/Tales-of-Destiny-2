@@ -163,5 +163,26 @@ class BuildCommand(unittest.TestCase):
             self.assertIn(b'Owlbear', m)
             self.assertEqual(E.build_names(A, names), (0, 0, 0))
 
+class OneNamePerEnemy(unittest.TestCase):
+    """The pre-battle list and the battle use the same name (1.3.9)."""
+    def test_2008_battle_names_become_the_table_name(self):
+        names = E.name_translations()
+        for old, new in (('Elraine', 'Elrane'), ('Maurrigan', 'Morrigan'), ('Flaemis', 'Flamies'),
+                         ('Element Mousse', 'Elemental Mousse')):
+            out, changed = E.patch_name_fields(pack(b'x', end_member(param_block(old))), names)
+            self.assertEqual(changed, 1, old)
+            self.assertIn(new.encode() + b'\0', lzss.unpack(E.parse_pak1(out)[1]))
+            self.assertEqual(E.patch_name_fields(out, names), (out, 0))     # safe to run again
+
+    def test_no_former_name_is_a_current_one_or_its_ending(self):
+        current = [r['english'] for r in E.load_csv(E.NAMES_CSV)]
+        for former in (n for names in E.FORMER_ENEMY_NAMES.values() for n in names):
+            self.assertFalse([c for c in current if c.endswith(former)], former)
+
+    def test_literal_argument_up_to_0x19(self):
+        data = b'ENd\0' + b'\x07\x0a\x19' + P.encode('メルトダウン') + b'\0'
+        self.assertEqual([t for _, _, t in E.find_literals(data)], ['メルトダウン'])
+
+
 if __name__ == '__main__':
     unittest.main()

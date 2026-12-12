@@ -88,6 +88,11 @@ RAW_KANA = re.compile('[｡-､ｦ-ﾟ]')
 # Japanese letter: 00080_02 "#{82}ｭそっ！" is くそっ！ ("Damn!"), and an
 # English line that kept "{82}{AD}" showed a stray く on screen (PSP 0.3.8).
 SJIS_KANA = re.compile(r'(?<!\})\{8[1-4]\}(?:[｡-ﾟ]|\{[A-Da-d][0-9A-Fa-f]\})')
+# The same with an ASCII trail byte: 06318_47 "#{83}oルバトス" is バルバトス
+# (83 6F), and "{83}Barbatos" showed a Japanese sign in front of the name
+# (DrandalZ, PS2 1.3.8). Only looked for in the Japanese line: in English the
+# letter after a kept {83} is real text, so the kept code is still reported.
+SJIS_KANA_ASCII = re.compile(r'(?<!\})\{8[1-4]\}(?=[@-~][ぁ-ヿ一-鿿])')
 PAGE_BREAK = '{02}'
 CJK = re.compile(r'[぀-ヿ一-鿿]')
 
@@ -96,8 +101,10 @@ MAX_LINES = 5
 MAX_PAGE = 126
 
 CRITICAL = ('code-mismatch', 'untranslated', 'misplaced-japanese',
-            'interleaved-english', 'source-drift', 'skit-budget')
-INFO = ('layout-width', 'layout-lines', 'layout-page', 'term-drift', 'psp-text-lag')
+            'interleaved-english', 'source-drift', 'skit-budget', 'layout-page')
+# layout-page is critical since 2026-12: the game's box holds 126 characters;
+# a longer page loses its end AND its first letter ("egalithic ruins", 06617).
+INFO = ('layout-width', 'layout-lines', 'term-drift', 'psp-text-lag')
 
 
 def raw_bytes_as_codes(text):
@@ -177,7 +184,7 @@ def audit_file(path, is_scenario, findings, term_map):
                 {**rec, 'jp': ' / '.join(jp)[:60]})
             continue
 
-        cj, ce = codes_of('\n'.join(jp)), codes_of('\n'.join(en))
+        cj, ce = codes_of(SJIS_KANA_ASCII.sub('', '\n'.join(jp))), codes_of('\n'.join(en))
         if cj != ce:
             findings['code-mismatch'].append(
                 {**rec,

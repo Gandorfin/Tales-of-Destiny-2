@@ -166,7 +166,7 @@ Returned it to the treasure chest.
 #・{14}{35}{EC}{C0}個取り、{14}{35}{F8}{C0}<0B:00000000>個捨てる
 #・宝箱に戻す
 {16}{35}{F0}{C0}
-Too many to carry. Found: <0B:00000001>{14}{35}{F4}{C0}
-- Take {14}{35}{EC}{C0}, discard {14}{35}{F8}{C0}<0B:00000000>
+Too many to carry. Found: <0B:00000001><0B:00000000>{14}{35}{F4}{C0}
+- Take {14}{35}{EC}{C0}, discard {14}{35}{F8}{C0}
 - Return to the chest
 -----------------------

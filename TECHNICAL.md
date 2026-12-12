@@ -69,6 +69,23 @@ Quiz Book, enemy text, font), `ps2/movies/README.md` (PS2 movies),
   text section. Only real `0xF8` instructions count; an `0xF8` byte inside
   another instruction's operand is not one (scanning raw bytes once
   damaged a branch and froze a scene).
+  On PS2 this hit 16 scripts up to 1.3.8: PyTOD2's Unpack SCED still
+  collects every `F8` byte (the text files keep their extra record), and
+  Pack SCED wrote a text offset into each. In the blacksmith's script
+  (`06353`) the jump `F2 F8 17` at `0x1841` became `F2 F8 7A`, so a
+  blacksmith without a rank (the first visit) sent the interpreter out of
+  the script. Pack SCED now writes only real text references and stops if
+  anything else in the code section differs from the original.
+* Variables (opcodes below `0x80`): bits 4 to 6 are the type (0 s8, 1 u8,
+  2 s16, 3 s32, 4 pointer), the low three bits are the high part of the
+  offset, the next byte the low part. PS2 block `0x1CEE08`; `31 28` is the
+  story progress at `+0x128`. Pushes `0x90` to `0xBF` keep their low bits
+  in the opcode: `A2 44 23` is `0x22344` = 140100.
+* A text box page holds 126 visible characters in four rows. A longer page
+  loses its end and the letters that do not fit overwrite the first ones
+  ("egalithic ruins"), which is why the audit treats it as critical.
+* The SLPS has a SCED of its own at file `0xCFA40` (code `+0x1C`, text
+  `+0x7D`): the chest messages. `slps_messages.py` patches it.
 * Text is inserted by appending the changed records to the text section
   and redirecting only the validated `0xF8` operands. The operand is 16 bits,
   so a file whose text would pass 64 KB rebuilds its text section instead.

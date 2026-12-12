@@ -78,7 +78,7 @@
 アクアブレス	Aqua Breath	ps2
 アクアンズ	Aquans	hand
 アクババ	Akbaba	hand
-アダマントータス	Adamantoise	hand
+アダマントータス	Adamant Tortoise	hand
 アディショナルレーザー	Additional Laser	ps2
 アフターカーニバル	After Carnival	ps2
 アルケニー	Arachne	hand
@@ -91,7 +91,7 @@
 インペイラー	Impaler	hand
 ウィザード	Wizard	hand
 ウィッチ	Witch	termbase
-ウィルオウィスプ	Will-o-Wisp	hand
+ウィルオウィスプ	Will-o'-Wisp	hand
 ウェアウルフ	Werewolf	hand
 ウェアラット	Wererat	hand
 ウェンディゴ	Wendigo	hand
@@ -99,18 +99,18 @@
 エニグマ	Enigma	hand
 エマージェンシー	Emergency	ps2
 エリアルナイト	Aerial Knight	hand
-エルレイン	Elraine	hand
-エレメントムース	Element Moose	hand
+エルレイン	Elrane	hand
+エレメントムース	Elemental Mousse	hand
 エンジェルナイト	Angel Knight	hand
 エンチャント・ダメージ	Enchant Damage	ps2
-オウドゴッギー	Oud Goggy	hand
+オウドゴッギー	Awd Goggie	hand
 オウルベア	Owlbear	hand
 オキュペテー	Ocypete	hand
 オンルッカー	Onlooker	hand
 オーガ	Ogre	termbase
-オークロット	Oakrot	termbase
+オークロット	Oak Rot	termbase
 カウンタ・マジック	Counter Magic	ps2
-カーカー	Cawker	termbase
+カーカー	Cawcaw	termbase
 ガリアンソード	Galleon Sword	termbase
 ガルガンチュア	Gargantua	hand
 ガルム	Garm	hand
@@ -119,8 +119,8 @@
 キャンサーシザー	Cancer Scissor	hand
 ギガスクリーム	Giga Scream	ps2
 ギガントード	Gigantoad	hand
-ギャザー	Gazer	hand
-ギーク	Geek	hand
+ギャザー	Gather	hand
+ギーク	Gieque	hand
 クラムボン	Clambon	hand
 クラーケン	Kraken	termbase
 クレリック	Cleric	hand
@@ -137,25 +137,25 @@
 ゴッドハンド	God Hand	hand
 ゴーム	Gorm	hand
 サブノック	Sabnock	hand
-サンドウォーム	Sand Worm	hand
+サンドウォーム	Sandworm	hand
 サーヴァント	Servant	hand
-ザグナル	Zagnal	hand
-ショヴスリ	Shovsri	hand
+ザグナル	Zaghnal	hand
+ショヴスリ	Chauve-souris	hand
 シースラッグ	Sea Slug	termbase
 シーチキンプレッシャー	Sea Chicken Pressure	ps2
 シーモンク	Sea Monk	hand
 ジェノサイドブレイバー	Genocide Braver	ps2
 ジェントルマン	Gentleman	hand
-ジャンヴァバン	Jean Vaban	hand
+ジャンヴァバン	Jambavan	hand
 ジュエルビースト	Jewel Beast	hand
 ジョープレッシャー	Jaw Pressure	ps2
 スクリューアイ	Screw Eye	ps2
 スケルトン	Skeleton	termbase
 スティージ	Stirge	hand
 ストラグネイト	Stagnate	ps2
-ストーアウォーム	Stoa Worm	hand
+ストーアウォーム	Stoorworm	hand
 ストームブリンガー	Stormbringer	ps2
-ストームライダー	Stormrider	termbase
+ストームライダー	Storm Rider	termbase
 スナイパーストーム	Sniper Storm	ps2
 スネークバイト	Snake Bite	ps2
 スノウ	Snow	hand
@@ -219,11 +219,11 @@
 フェンリル	Fenrir	hand
 フォカロル	Focalor	hand
 フォルネウス	Forneus	hand
-フラッガー	Flagger	hand
+フラッガー	Fragger	hand
 フルフラット	Full Flat	ps2
-フレスヴェルグ	Hraesvelg	hand
+フレスヴェルグ	Hraesvelgr	hand
 フローズヴィニトル	Hrodvitnir	hand
-ブルートリップ	Blue Trip	hand
+ブルートリップ	Bluetrip	hand
 ブロッブ	Blob	hand
 プリエステス	Priestess	hand
 プリースト	Priest	hand
@@ -234,16 +234,16 @@
 ベルゼブル	Beelzebul	hand
 ボガート	Boggart	termbase
 ポイズンテイル	Poison Tail	hand
-マグナディウエス	Magnadius	hand
-マリガン	Mulligan	hand
+マグナディウエス	Magnadeus	hand
+マリガン	Morrigan	hand
 マンティコア	Manticore	termbase
 マンドレイク	Mandrake	termbase
-ミルメコレオ	Myrmecoleon	hand
+ミルメコレオ	Myrmecoleo	hand
 メイガス	Magus	hand
 メギドフレイム	Megiddo Flame	ps2
 メデューサ	Medusa	hand
 メルトダウン	Meltdown	ps2
-メルドウォーム	Meld Worm	hand
+メルドウォーム	Meldworm	hand
 モンク	Monk	hand
 ラクシャサ	Rakshasa	hand
 ラミア	Lamia	hand
@@ -277,7 +277,7 @@
 －マインドウィルス－	-Mind Virus-	ps2
 －マッドプール－	-Mud Pool-	ps2
 パラサイトウィード	Parasite Weed	ps2names
-リザードマン	Lizard Man	ps2names
+リザードマン	Lizardman	ps2names
 アスプ	Asp	ps2names
 エルダードラゴン	Elder Dragon	ps2names
 ジェントルマン'	Gentleman'	ps2names
@@ -294,7 +294,7 @@
 インクイジター	Inquisitor	ps2names
 ブエル	Buer	ps2names
 キャリオンクロウラ	Carrion Crawler	ps2names
-ハウゼルエッグ	Hausel Egg	ps2names
+ハウゼルエッグ	Housel Egg	ps2names
 サマナー	Summoner	ps2names
 ノクターナルフライ	Nocturnal Fly	ps2names
 オセ	Ose	ps2names
@@ -316,19 +316,19 @@
 プロトタイプ	Prototype	ps2names
 ケイブファンガー	Cave Fanger	ps2names
 ジルコンシェル	Zircon Shell	ps2names
-イースター	Easter	ps2names
-セントエルモ	Saint Elmo	ps2names
+イースター	Easter Egg	ps2names
+セントエルモ	St. Elmo's Fire	ps2names
 ヴァルパイン	Vulpine	ps2names
-リントブルム	Lindwurm	ps2names
+リントブルム	Lindwyrm	ps2names
 ワイト	Wight	ps2names
 ラルヴァ	Larva	ps2names
 トゥルーマジック	True Magic	ps2names
-ラーバウォーム	Lava Worm	ps2names
+ラーバウォーム	Worm Larva	ps2names
 トレント	Treant	ps2names
 アルケミスト	Alchemist	ps2names
 グラディエーター	Gladiator	ps2names
-ラーバモス	Lava Moth	ps2names
-ドラゴントゥース	Dragon's Tooth	ps2names
+ラーバモス	Moth Larva	ps2names
+ドラゴントゥース	Dragon Tooth	ps2names
 ジャバウォック	Jabberwock	ps2names
 サイレントキラー	Silent Killer	ps2names
 ＨＲＸ－２	HRX-2	ps2names

@@ -21,8 +21,8 @@ Returned it to the treasure chest.
 #・{14}{34}{88}{C0}個取り、{14}{34}{94}{C0}<0B:00000000>個捨てる
 #・宝箱に戻す
 {16}{34}{8C}{C0}
-Too many to carry. Found: <0B:00000001>{14}{34}{90}{C0}
-- Take {14}{34}{88}{C0}, discard {14}{34}{94}{C0}<0B:00000000>
+Too many to carry. Found: <0B:00000001><0B:00000000>{14}{34}{90}{C0}
+- Take {14}{34}{88}{C0}, discard {14}{34}{94}{C0}
 - Return to the chest
 -----------------------
 #シェフ

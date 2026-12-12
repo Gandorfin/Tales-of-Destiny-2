@@ -5,6 +5,7 @@ file,offset,bytes,japanese,english
 08180.pak1,0x964,16,スパークヴォルト,Spark Volt
 08180.pak1,0x987,18,-シールドブレイク-,-Shield Break-
 08180.pak1,0x9A2,16,エマージェンシー,Emergency
+08180.pak1,0x9C0,12,メルトダウン,Meltdown
 08182.pak1,0x8CF,6,雷破斬,Bolt
 08182.pak1,0x8F8,6,瞬雷刃,Flash
 08182.pak1,0x940,10,雷斬轟天撃,Sky Blade
