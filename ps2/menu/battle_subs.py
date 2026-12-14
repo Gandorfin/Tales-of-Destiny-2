@@ -41,7 +41,10 @@ What this step adds:
   then looks at each party actor: if +0x13E holds an id that has lines
   in the table, it draws them with the module's own text helper
   0x2E6DA0 (the one that draws "ENEMY DATA"), white, centred, just
-  above the HP bars. The enemies are checked the same way after the
+  above the HP bars, at x scale 0x80 / y scale 0x135 (8 pixels per character, 1.3.8 had 11). The
+  speaker's name and colon are then drawn over the gap left for them
+  through the SLPS text calls with an RGB colour (0x11AE98): #82D7C3
+  for the party, #CEB1F2 for enemies. The enemies are checked the same way after the
   party, from their own pointer (boss lines). Two speakers at once
   stack upwards. The code is position independent (relative branches,
   absolute calls into the module only). The battle module is unpacked
@@ -96,13 +99,52 @@ ENEMY = 0x14C              # actor: 1 for enemies
 NAMES = ('Kyle', 'Reala', 'Loni', 'Judas', 'Nanaly', 'Harold')
 NAME_ROOM = 8              # 'Nanaly: '
 CODE_AT = 8 + 4 * len(NAMES)   # offset of the hook code from 'BSUB'
-ENTRY_SIZE = 16
+ENTRY_SIZE = 20
 MAGIC = b'BSUB'
 TRAILER = b'BSUBCODE'
 
-COLOUR = 7                  # white with the font's dark outline
-XSCALE, YSCALE = 0xB0, 0x100
-ADVANCE = 11                # pixels per character at XSCALE 0xB0
+# entry flags
+F_LIVE_NAME = 1             # the game supplies the name (speaker '*'), drawn in front
+F_NAME = 2                  # the line starts with a name stored in the entry ("Barbatos: ")
+F_ENEMY = 4                 # that name is an enemy: enemy name colour
+
+COLOUR = 7                  # body text: white with the font's dark outline
+# Until 1.3.8 the lines used 0xB0 (11 pixels per character); 0x80 gives 8.
+XSCALE, YSCALE = 0x80, 0x135   # Scaled proportionally to 0x80 (8 pixels per character)
+ADVANCE = 16 * XSCALE / 256     # pixels per character (the battle font is monospaced)
+
+# Speaker names (with their colon) are drawn in colour through the game's
+# own text calls in the SLPS, the ones the battle helper and the skit
+# indicator use: 0x11AEF0 (parameter block), 0x11AE88 (scale), 0x11AE98
+# (r, g, b, a; 0x80 = full, the GS multiplies the glyph by colour / 0x80),
+# 0x11AE70 (x, y in GS units: origin 0x6C00 / 0x7900, 16 per pixel across,
+# 8 per line), 0x118D00 (string, flags 0xFF2000).
+SET_BLOCK, SET_SCALE, SET_RGBA, SET_POS, PRINT = 0x11AEF0, 0x11AE88, 0x11AE98, 0x11AE70, 0x118D00
+PRINT_FLAGS = 0xFF2000
+ORIGIN_X, ORIGIN_Y = 0x6C00, 0x7900
+PARTY_NAME_HEX = 0x82D7C3   # wished-for screen colours
+ENEMY_NAME_HEX = 0xD9BAFF
+
+
+def native_rgb(hex_rgb):
+    """0xRRGGBB on screen -> the r | g << 8 | b << 16 the game's colour call
+    takes: the GS draws a full white texel as 255 x c >> 7, so pick the c
+    that lands nearest (most channels exactly, some one step off)."""
+    out = 0
+    for shift in (16, 8, 0):
+        want = (hex_rgb >> shift) & 0xFF
+        c = min(range(0x100), key=lambda c: (abs(min(255, 255 * c >> 7) - want), c))
+        out |= c << (16 - shift)
+    return out
+
+
+def screen_rgb(native):
+    """What native_rgb() gives on screen, as 0xRRGGBB (white texel assumed)."""
+    return sum(min(255, 255 * ((native >> (8 * i)) & 0xFF) >> 7) << (16 - 8 * i) for i in range(3))
+
+
+PARTY_NAME_RGB = native_rgb(PARTY_NAME_HEX)
+ENEMY_NAME_RGB = native_rgb(ENEMY_NAME_HEX)
 SCREEN_W = 640
 BOTTOM = 330                # y of the lowest line: above the HP bars and the item banner
 LINE_H = 18
@@ -134,6 +176,7 @@ def sltiu(rt, rs, imm): return _i(11, rs, rt, imm)
 def sd(rt, off, rs): return _i(63, rs, rt, off)
 def ld(rt, off, rs): return _i(55, rs, rt, off)
 def andi(rt, rs, imm): return _i(12, rs, rt, imm)
+def ori(rt, rs, imm): return _i(13, rs, rt, imm)
 def sll(rd, rt, sa): return (REG[rt] << 16) | (REG[rd] << 11) | (sa << 6)
 def srl(rd, rt, sa): return (REG[rt] << 16) | (REG[rd] << 11) | (sa << 6) | 2
 def addu(rd, rs, rt): return (REG[rs] << 21) | (REG[rt] << 16) | (REG[rd] << 11) | 0x21
@@ -180,13 +223,20 @@ def hook_code(entries):
     leaves a0..a3 and t0..t3 alone until the frame function has run.
     Registers: s0 actor, s1 actors left, s2 y of the next block's bottom
     line, s3 subtitle data, s4 height of the block drawn for this actor,
-    t3/t4 table walk. entries = offset of the line table from 'BSUB'."""
+    t3/t4 table walk. entries = offset of the line table from 'BSUB'.
+    Stack: 0x40..0x50 table walk, 0x58 body x / name GS x, 0x60 y / name
+    GS y, 0x68 name string (0 = none), 0x70 name width in GS units, 0x78..
+    0x88 the enemy group, 0x90 name colour, 0xA0 the text parameter block."""
     g_hi, g_lo = hi_lo(GLOBALS)
     p_hi, p_lo = hi_lo(PAK_POINTER)
     m_hi, m_lo = hi_lo(struct.unpack('<I', MAGIC)[0])
     draw = [addiu('a3', 'zero', COLOUR), addiu('t0', 'zero', XSCALE), jal(TEXT), addiu('t1', 'zero', YSCALE)]
+
+    def li24(rt, value):
+        return [lui(rt, value >> 16), ori(rt, rt, value & 0xFFFF)]
+
     return assemble([
-        addiu('sp', 'sp', -0x90),
+        addiu('sp', 'sp', -0xB0),
         sd('ra', 0x00, 'sp'), sd('s0', 0x10, 'sp'), sd('s1', 0x18, 'sp'),
         sd('s2', 0x20, 'sp'), sd('s3', 0x28, 'sp'), sd('s4', 0x30, 'sp'),
         jal(FRAME), NOP,
@@ -225,29 +275,60 @@ def hook_code(entries):
         blez('t3', 'found'), NOP,
         lhu('t5', 0, 't4'),
         bne('t5', 't2', 'skip'), NOP,
-        # one line: x at +2, dy at +4, block height at +6, string at +8, flags at +12
+        # one line: x at +2, dy at +4, block height at +6, string at +8,
+        # flags at +12, name width (GS units) at +14, name string at +16
         lh('a0', 2, 't4'), lh('t6', 4, 't4'), lh('s4', 6, 't4'),
         lw('a2', 8, 't4'), addu('a2', 'a2', 's3'), subu('a1', 's2', 't6'),
         sd('t2', 0x40, 'sp'), sd('t3', 0x48, 'sp'), sd('t4', 0x50, 'sp'),
-        # flag 1: put the speaking character's name in front ("Kyle: ")
-        lhu('t7', 12, 't4'), andi('t7', 't7', 1),
-        beq('t7', 'zero', 'line'), NOP,
+        sd('zero', 0x68, 'sp'),
+        lhu('t7', 12, 't4'),
+        andi('t8', 't7', F_NAME),
+        beq('t8', 'zero', 'live'), NOP,
+        # a name stored with the line; x is already where the text after it starts
+        lhu('t9', 14, 't4'), lw('t8', 16, 't4'), addu('t8', 't8', 's3'),
+        sd('t8', 0x68, 'sp'), sd('t9', 0x70, 'sp'),
+        andi('t8', 't7', F_ENEMY),
+        ] + li24('t9', PARTY_NAME_RGB) + [
+        beq('t8', 'zero', 'colour'), NOP,
+        ] + li24('t9', ENEMY_NAME_RGB) + [
+        'colour',
+        beq('zero', 'zero', 'body'), sd('t9', 0x90, 'sp'),
+        'live',
+        # the speaking character's name in front ("Kyle: "), whole line centred
+        andi('t8', 't7', F_LIVE_NAME),
+        beq('t8', 'zero', 'body'), NOP,
         lb('t8', ENEMY, 's0'),
-        bne('t8', 'zero', 'line'), NOP,
+        bne('t8', 'zero', 'body'), NOP,
         lb('t8', CHARACTER, 's0'), sltiu('t9', 't8', len(NAMES)),
-        beq('t9', 'zero', 'line'), sll('t8', 't8', 2),
+        beq('t9', 'zero', 'body'), sll('t8', 't8', 2),
         addu('t8', 't8', 's3'), lhu('t9', 8, 't8'), lhu('t8', 10, 't8'),
-        beq('t9', 'zero', 'line'), NOP,
-        # name width = length x 11; the whole line stays centred
-        sll('t7', 't8', 3), sll('t5', 't8', 1), addu('t7', 't7', 't5'), addu('t7', 't7', 't8'),
-        srl('t5', 't7', 1), subu('a0', 'a0', 't5'),
-        sd('a0', 0x58, 'sp'), sd('a1', 0x60, 'sp'), sd('a2', 0x68, 'sp'), sd('t7', 0x70, 'sp'),
-        addu('a2', 't9', 's3'),
+        beq('t9', 'zero', 'body'), NOP,
+        addu('t9', 't9', 's3'), sd('t9', 0x68, 'sp'), sd('t8', 0x70, 'sp'),
+        # the text moves right by half the name (GS units / 32 = pixels / 2)
+        srl('t8', 't8', 5), addu('a0', 'a0', 't8'),
+        ] + li24('t9', PARTY_NAME_RGB) + [
+        sd('t9', 0x90, 'sp'),
+        'body',
+        sd('a0', 0x58, 'sp'), sd('a1', 0x60, 'sp'),
         ] + draw + [
-        ld('a0', 0x58, 'sp'), ld('a1', 0x60, 'sp'), ld('a2', 0x68, 'sp'), ld('t7', 0x70, 'sp'),
-        addu('a0', 'a0', 't7'),
-        'line',
-        ] + draw + [
+        ld('t8', 0x68, 'sp'),
+        beq('t8', 'zero', 'line_done'), NOP,
+        # the name ends where the text starts: GS x = origin + 16 x - width
+        ld('t9', 0x58, 'sp'), sll('t9', 't9', 4), ld('t7', 0x70, 'sp'), subu('t9', 't9', 't7'),
+        addiu('t9', 't9', ORIGIN_X), sd('t9', 0x58, 'sp'),
+        ld('t9', 0x60, 'sp'), sll('t9', 't9', 3), addiu('t9', 't9', ORIGIN_Y), sd('t9', 0x60, 'sp'),
+        sd('zero', 0xA0, 'sp'), sd('zero', 0xA8, 'sp'),
+        jal(SET_BLOCK), addiu('a0', 'sp', 0xA0),
+        addiu('a0', 'sp', 0xA0), addiu('a1', 'zero', XSCALE),
+        jal(SET_SCALE), addiu('a2', 'zero', YSCALE),
+        ld('t9', 0x90, 'sp'), addiu('a0', 'sp', 0xA0),
+        andi('a1', 't9', 0xFF), srl('a2', 't9', 8), andi('a2', 'a2', 0xFF), srl('a3', 't9', 16),
+        jal(SET_RGBA), addiu('t0', 'zero', 0x80),
+        addiu('a0', 'sp', 0xA0), ld('a1', 0x58, 'sp'),
+        jal(SET_POS), ld('a2', 0x60, 'sp'),
+        ld('a0', 0x68, 'sp'), lui('a1', PRINT_FLAGS >> 16),
+        jal(PRINT), ori('a1', 'a1', PRINT_FLAGS & 0xFFFF),
+        'line_done',
         ld('t2', 0x40, 'sp'), ld('t3', 0x48, 'sp'), ld('t4', 0x50, 'sp'),
         'skip',
         addiu('t3', 't3', -1),
@@ -266,7 +347,7 @@ def hook_code(entries):
         ld('v0', 0x38, 'sp'),
         ld('ra', 0x00, 'sp'), ld('s0', 0x10, 'sp'), ld('s1', 0x18, 'sp'),
         ld('s2', 0x20, 'sp'), ld('s3', 0x28, 'sp'), ld('s4', 0x30, 'sp'),
-        JR_RA, addiu('sp', 'sp', 0x90),
+        JR_RA, addiu('sp', 'sp', 0xB0),
     ])
 
 
@@ -320,21 +401,52 @@ def subtitle(row):
     return '%s: %s' % (speaker, english) if speaker and speaker != '*' else english
 
 
-def wrap(text, width=LINE_CHARS):
-    """Lines of at most `width` characters, broken at spaces; '|' forces a
-    break (one line per speaker in the exchanges)."""
+def wrap_parts(text, width=LINE_CHARS):
+    """(line, starts a part) pairs: lines of at most `width` characters,
+    broken at spaces; '|' forces a break (one line per speaker in the
+    exchanges)."""
     lines = []
     for part in text.split('|'):
-        line = ''
+        line, first = '', True
         for w in part.split():
             if line and len(line) + 1 + len(w) > width:
-                lines.append(line)
-                line = w
+                lines.append((line, first))
+                line, first = w, False
             else:
                 line = (line + ' ' + w) if line else w
         if line:
-            lines.append(line)
+            lines.append((line, first))
     return lines
+
+
+def wrap(text, width=LINE_CHARS):
+    return [line for line, _ in wrap_parts(text, width)]
+
+
+def speakers(rows):
+    """Every name that may open a line: the party and the speaker column."""
+    out = set(NAMES)
+    for row in rows:
+        s = (row.get('speaker') or '').strip()
+        if s and s != '*':
+            out.add(s)
+    return out
+
+
+def name_prefix(line, known):
+    """'Kyle: ' if the line opens with a known speaker ('Kyle/Loni: ' too),
+    else ''. Returns (prefix, enemy)."""
+    head, sep, _ = line.partition(': ')
+    if not sep:
+        return '', False
+    names = [n.strip() for n in head.replace(' & ', '/').split('/')]
+    if not names or any(n not in known for n in names):
+        return '', False
+    return head + ': ', any(n not in NAMES for n in names)
+
+
+def centred(chars):
+    return max(8, int((SCREEN_W - ADVANCE * chars) / 2))
 
 
 def problems(rows):
@@ -366,29 +478,48 @@ def problems(rows):
 
 def build_data(rows):
     """Member 4 of 00017.pak3: header type 0, 3 pad bytes, then 'BSUB',
-    count, the six character names as (u16 offset, u16 length), the hook
-    code (at CODE_AT), count x (u16 id, s16 x, s16 dy, s16 block height,
-    u32 string offset, u16 flags, u16 0) at ENTRIES, strings. Offsets
-    count from 'BSUB'."""
+    count, the six character names as (u16 offset, u16 width in GS units),
+    the hook code (at CODE_AT), count x (u16 id, s16 x, s16 dy, s16 block
+    height, u32 string offset, u16 flags, u16 name width in GS units, u32
+    name string offset) at ENTRIES, strings. Offsets count from 'BSUB'.
+    A line that opens with a speaker ('Barbatos: ', 'Loni: ' in the
+    exchanges) keeps the name apart, so the hook can colour it; x is then
+    where the text after the name starts."""
+    known = speakers(rows)
     entries = []
     for row in rows:
         live = speaker_from_game(row)
-        lines = wrap(subtitle(row), LINE_CHARS - (NAME_ROOM if live else 0))
-        if not lines:
+        parts = wrap_parts(subtitle(row), LINE_CHARS - (NAME_ROOM if live else 0))
+        if not parts:
             continue
-        height = len(lines) * LINE_H + GAP
-        for i, line in enumerate(lines):
-            x = max(8, (SCREEN_W - ADVANCE * len(line)) // 2)
-            dy = (len(lines) - 1 - i) * LINE_H
-            entries.append((int(row['voice_id']), x, dy, height, line, 1 if live and i == 0 else 0))
+        height = len(parts) * LINE_H + GAP
+        for i, (line, first) in enumerate(parts):
+            dy = (len(parts) - 1 - i) * LINE_H
+            prefix, enemy = name_prefix(line, known) if first and not (live and i == 0) else ('', False)
+            if prefix:
+                x = centred(len(line)) + int(ADVANCE * len(prefix) + 0.5)
+                flags = F_NAME | (F_ENEMY if enemy else 0)
+                entries.append((int(row['voice_id']), x, dy, height, line[len(prefix):], flags,
+                                XSCALE * len(prefix), prefix))
+            else:
+                entries.append((int(row['voice_id']), centred(len(line)), dy, height, line,
+                                F_LIVE_NAME if live and i == 0 else 0, 0, None))
     head = ENTRIES + ENTRY_SIZE * len(entries)
-    strings, names, table = b'', b'', b''
+    strings, names, table, pool = b'', b'', b'', {}
+
+    def place(text):
+        nonlocal strings
+        if text not in pool:
+            pool[text] = head + len(strings)
+            strings += text.encode('ascii') + b'\0'
+        return pool[text]
+
     for name in NAMES:
-        text = (name + ': ').encode('ascii')
-        names += struct.pack('<HH', head + len(strings), len(text))
-        strings += text + b'\0'
-    for vid, x, dy, height, line, flags in entries:
-        table += struct.pack('<HhhhIHH', vid, x, dy, height, head + len(strings), flags, 0)
+        text = name + ': '
+        names += struct.pack('<HH', place(text), XSCALE * len(text))
+    for vid, x, dy, height, line, flags, name_w, prefix in entries:
+        name_at = place(prefix) if prefix else 0
+        table += struct.pack('<HhhhIHHI', vid, x, dy, height, head + len(strings), flags, name_w, name_at)
         strings += line.encode('ascii') + b'\0'
     payload = b'\0\0\0' + MAGIC + struct.pack('<I', len(entries)) + names + hook_code(ENTRIES) + table + strings
     payload += b'\0' * (-len(payload) % 4)

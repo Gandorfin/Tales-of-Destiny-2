@@ -450,8 +450,12 @@ The voices in battle (victory quotes, spell incantations, the lines a
 character shouts with a special arte, the banter and hints in scripted
 fights, boss lines) had no text at all. `battle_subs.py build` adds English
 subtitles for them. They appear centred just above the HP bars while the
-line plays, in the battle font, white; when two characters talk at once
-the second line goes above the first.
+line plays, in the battle font, white, 8 pixels per character (x scale 0x80
+and y scale 0x135; 1.3.8 used 0xB0, 11 pixels); the speaker's name and its
+colon are coloured, `#82D7C3` for the party and `#D9BAFF` for enemies
+(constants `PARTY_NAME_HEX` / `ENEMY_NAME_HEX`; the GS shows them as
+`#81D7C3` / `#D9B9FF`, the nearest its colour maths reaches). When two characters
+talk at once the second line goes above the first.
 
 ```
 python ps2\menu\battle_subs.py build ps2\PyTOD2\FPB            # patch 00017.pak3 in place
@@ -477,7 +481,10 @@ nothing: grunts, and arte shouts that only say the arte name (the arte
 banner shows it already).
 
 Limits: one line holds 54 characters (46 when the game adds the name),
-longer text wraps at spaces into up to three lines. The battle font has no
+longer text wraps at spaces into up to three lines. A line that opens
+with a known speaker (a party name or one from the speaker column, also
+`Kyle/Loni:` in the exchanges) gets its name coloured; a name that is not
+a party member counts as an enemy. The battle font has no
 glyphs for `[ ] _ @ ^`, and its comma sits a little high.
 
 How it works (details in TECHNICAL.md, "PS2: battle voices and battle

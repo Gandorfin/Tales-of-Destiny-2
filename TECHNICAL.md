@@ -255,7 +255,12 @@ addresses are EE RAM while a battle runs.
 * Text in battle: helper `0x2E6DA0` (a0 x, a1 y, a2 ASCII string, a3 colour,
   t0 x scale, t1 y scale, 0x100 = 1.0); colour 7 is white with the font's
   dark outline. No line breaks; the font has no `[ ] _ @ ^`. One character
-  is 16 x scale / 256 pixels wide (11 at 0xB0).
+  is 16 x scale / 256 pixels wide (11 at 0xB0). The
+  subtitles use 0x80 (8 pixels) at y scale 0x135 and draw the speaker names through the SLPS
+  text calls (`0x11AEF0` block, `0x11AE88` scale, `0x11AE98` r g b a with
+  0x80 = full, `0x11AE70` GS position, `0x118D00` print, flags `0xFF2000`)
+  for an RGB colour; the GS shows a white texel as 255 x c >> 7, so
+  `#82D7C3` / `#D9BAFF` come out as `#81D7C3` / `#D9B9FF`.
 * The battle frame function is called once per frame from `0x2AEC18`
   (`jal 0x2B40B8`). `ps2/menu/battle_subs.py` points that call at a 7
   instruction trampoline in the padding at `0x2EE564`, which jumps into a
