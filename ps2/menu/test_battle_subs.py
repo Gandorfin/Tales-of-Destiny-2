@@ -154,7 +154,8 @@ class Container(unittest.TestCase):
         members2 = [b for _, b in pak3.parse(again)]
         self.assertEqual(len(members2), 4)
         self.assertEqual(lzss.unpack(members2[0]), module)
-        self.assertIn(b'Kyle: Changed.\0', members2[3])
+        self.assertIn(b'Kyle: \0', members2[3])
+        self.assertIn(b'Changed.\0', members2[3])
         self.assertNotIn(b'We did it', members2[3])
 
     def test_old_appended_code_removed(self):
@@ -195,7 +196,7 @@ class Container(unittest.TestCase):
     def test_data_layout(self):
         """The hook reads 'BSUB' at member offset + 12, six names, its own code
         at CODE_AT, entries of 16 bytes (id, x, dy, block height, string
-        offset from 'BSUB', flags) at ENTRIES."""
+        offset from 'BSUB', flags, name width, name offset) at ENTRIES."""
         blob, n = B.build_data([row(510, 'Harold', 'word ' * 15)])
         self.assertEqual(n, 2)
         self.assertEqual(blob[0], 0)
@@ -207,29 +208,59 @@ class Container(unittest.TestCase):
         count = struct.unpack_from('<I', payload, 4)[0]
         lines = []
         for k in range(count):
-            vid, x, dy, height, off, flags, _ = struct.unpack_from('<HhhhIHH', payload, B.ENTRIES + B.ENTRY_SIZE * k)
-            self.assertEqual(flags, 0)
+            vid, x, dy, height, off, flags, name_w, name_at = struct.unpack_from(
+                '<HhhhIHHI', payload, B.ENTRIES + B.ENTRY_SIZE * k)
             text = payload[off:payload.index(b'\0', off)].decode()
             self.assertEqual(vid, 510)
             self.assertEqual(height, 2 * B.LINE_H + B.GAP)
-            self.assertEqual(x, (B.SCREEN_W - B.ADVANCE * len(text)) // 2)
+            if k == 0:
+                # the name is kept apart, party colour; x is where the text after it starts
+                self.assertEqual(flags, B.F_NAME)
+                self.assertEqual(payload[name_at:name_at + 9], b'Harold: \0')
+                self.assertEqual(name_w, 8 * B.XSCALE)
+                full = len('Harold: ') + len(text)
+                self.assertEqual(x, B.centred(full) + int(8 * B.ADVANCE + 0.5))
+            else:
+                self.assertEqual((flags, name_w, name_at), (0, 0, 0))
+                self.assertEqual(x, B.centred(len(text)))
             lines.append((dy, text))
         self.assertEqual([dy for dy, _ in lines], [B.LINE_H, 0])
-        self.assertTrue(lines[0][1].startswith('Harold: word'))
+        self.assertTrue(lines[0][1].startswith('word'))
+
+    def test_width(self):
+        """8 pixels per character (x scale 0x80, 1.3.8 used 0xB0 = 11 pixels),
+        a little taller than before (y scale 0x135)."""
+        self.assertEqual((B.XSCALE, B.YSCALE), (0x80, 0x135))
+        self.assertEqual(B.ADVANCE, 8)
+
+    def test_colours(self):
+        self.assertEqual(B.screen_rgb(B.PARTY_NAME_RGB), 0x81D7C3)
+        self.assertEqual(B.screen_rgb(B.ENEMY_NAME_RGB), 0xD9B9FF)
+
+    def test_name_prefixes(self):
+        known = B.speakers([row(723, 'Barbatos', 'x')])
+        self.assertEqual(B.name_prefix('Kyle/Loni: Excuse me?', known), ('Kyle/Loni: ', False))
+        self.assertEqual(B.name_prefix('Barbatos: Scum!', known), ('Barbatos: ', True))
+        self.assertEqual(B.name_prefix('Fused here: the first', known), ('', False))
+        blob, n = B.build_data([row(516, '', 'Kyle: Did you see that?|Loni: No!'), row(723, 'Barbatos', 'Scum!')])
+        payload = blob[12:]
+        flags = [struct.unpack_from('<HhhhIHHI', payload, B.ENTRIES + B.ENTRY_SIZE * k)[5] for k in range(n)]
+        self.assertEqual(flags, [B.F_NAME, B.F_NAME, B.F_NAME | B.F_ENEMY])
 
     def test_name_from_game(self):
         """speaker '*': the first line is flagged, the name is not in the text,
         and the line leaves room for the longest name."""
         blob, n = B.build_data([row(549, '*', 'word ' * 12)])
         payload = blob[12:]
-        first = struct.unpack_from('<HhhhIHH', payload, B.ENTRIES)
-        second = struct.unpack_from('<HhhhIHH', payload, B.ENTRIES + B.ENTRY_SIZE)
+        first = struct.unpack_from('<HhhhIHHI', payload, B.ENTRIES)
+        second = struct.unpack_from('<HhhhIHHI', payload, B.ENTRIES + B.ENTRY_SIZE)
         self.assertEqual((first[5], second[5]), (1, 0))
         text = payload[first[4]:payload.index(b'\0', first[4])].decode()
         self.assertTrue(text.startswith('word'))
         self.assertLessEqual(len(text), B.LINE_CHARS - B.NAME_ROOM)
-        off, length = struct.unpack_from('<HH', payload, 8 + 4 * 4)
-        self.assertEqual(payload[off:off + length], b'Nanaly: ')
+        off, width = struct.unpack_from('<HH', payload, 8 + 4 * 4)
+        self.assertEqual(payload[off:off + 9], b'Nanaly: \0')
+        self.assertEqual(width, 8 * B.XSCALE)
 
 
 class Hook(unittest.TestCase):
@@ -243,7 +274,8 @@ class Hook(unittest.TestCase):
         # position independent: no jal into the code itself
         for w in words:
             if w >> 26 == 3:
-                self.assertIn((w & 0x3FFFFFF) << 2, (B.FRAME, B.TEXT))
+                self.assertIn((w & 0x3FFFFFF) << 2, (B.FRAME, B.TEXT, B.SET_BLOCK, B.SET_SCALE,
+                                                     B.SET_RGBA, B.SET_POS, B.PRINT))
 
     def test_trampoline_shape(self):
         words = struct.unpack('<7I', B.trampoline_code())
@@ -259,9 +291,16 @@ class Hook(unittest.TestCase):
     def run_hook(self, party, enemies, voices, rows, pak=0x1000000, extra=()):
         """Run trampoline + hook on a fake battle; returns the strings drawn, in order.
         extra: members after ours (the skit indicator adds one)."""
-        drawn, frames = [], []
+        drawn, frames, state = [], [], {}
+        def rgba(r):
+            state['rgb'] = r[5] | (r[6] << 8) | (r[7] << 16)
         m = Machine({B.FRAME: lambda r: frames.append(tuple(r[4:12])),
-                     B.TEXT: lambda r: drawn.append((m.string(r[6]), r[4], r[5]))})
+                     B.TEXT: lambda r: drawn.append((m.string(r[6]), r[4], r[5])),
+                     B.SET_BLOCK: lambda r: None,
+                     B.SET_SCALE: lambda r: state.__setitem__('scale', (r[5], r[6])),
+                     B.SET_RGBA: rgba,
+                     B.SET_POS: lambda r: state.__setitem__('pos', (r[5], r[6])),
+                     B.PRINT: lambda r: drawn.append((m.string(r[4]), state['pos'], state['rgb']))})
         blob, _ = B.build_data(rows)
         container = pak3.build([b'a', b'b', b'c', blob] + list(extra))
         m.load(pak, container)
@@ -278,7 +317,7 @@ class Hook(unittest.TestCase):
     def test_hook_runs_from_any_heap_address(self):
         rows = [row(82, '*', 'We did it!')]
         for pak in (0x1000000, 0x3A2C40, 0x1D5F004):
-            self.assertEqual([d[0] for d in self.run_hook([0], [], {0: 82}, rows, pak)], ['Kyle: ', 'We did it!'])
+            self.assertEqual([d[0] for d in self.run_hook([0], [], {0: 82}, rows, pak)], ['We did it!', 'Kyle: '])
 
     def test_hook_with_later_members(self):
         # PS2 1.3.5 and 1.3.6: the skit indicator member made the container
@@ -286,17 +325,35 @@ class Hook(unittest.TestCase):
         rows = [row(82, '*', 'We did it!')]
         for extra in ([b'skit indicator'], [b'x', b'y']):
             self.assertEqual([d[0] for d in self.run_hook([0], [], {0: 82}, rows, extra=extra)],
-                             ['Kyle: ', 'We did it!'])
+                             ['We did it!', 'Kyle: '])
 
     def test_hook_party_and_enemies(self):
         rows = [row(82, '*', 'We did it!'), row(700, '', 'Boss line.'), row(5, '*', '')]
         # party of two: the enemy sits in slot 4, not slot 2
         drawn = self.run_hook([0, 2], [None], {0: 82, 4: 700}, rows)
-        self.assertEqual([d[0] for d in drawn], ['Kyle: ', 'We did it!', 'Boss line.'])
+        self.assertEqual([d[0] for d in drawn], ['We did it!', 'Kyle: ', 'Boss line.'])
         # the enemy block stacks above the party block
         self.assertLess(drawn[2][2], drawn[1][2])
         # silent actors and lines without English draw nothing
         self.assertEqual(self.run_hook([0, 2, 1], [None, None], {1: 5}, rows), [])
+
+    def test_name_colours_and_place(self):
+        """Names go through the game's colour call: party green, enemy
+        lilac; each name ends where its line's text starts."""
+        rows = [row(82, '*', 'We did it!'), row(723, 'Barbatos', 'Scum!'),
+                row(516, '', 'Kyle: Seen that?|Loni: No!')]
+        drawn = self.run_hook([0], [None], {0: 82, 4: 723}, rows)
+        body, name, boss, bname = drawn
+        self.assertEqual((name[0], name[2]), ('Kyle: ', B.PARTY_NAME_RGB))
+        self.assertEqual((bname[0], bname[2]), ('Barbatos: ', B.ENEMY_NAME_RGB))
+        for text, nm in ((body, name), (boss, bname)):
+            self.assertEqual(nm[1][0], B.ORIGIN_X + 16 * text[1] - B.XSCALE * len(nm[0]))
+            self.assertEqual(nm[1][1], B.ORIGIN_Y + 8 * text[2])
+        # the live name: the line moved right by half the name
+        self.assertEqual(body[1], B.centred(len('We did it!')) + (6 * B.XSCALE >> 5))
+        drawn = self.run_hook([0], [], {0: 516}, rows)
+        self.assertEqual([(d[0], d[2]) for d in drawn if d[0].endswith(': ')],
+                         [('Kyle: ', B.PARTY_NAME_RGB), ('Loni: ', B.PARTY_NAME_RGB)])
 
     def test_hi_lo(self):
         for v in (0x2FA000, 0x234600, 0x42555342):
