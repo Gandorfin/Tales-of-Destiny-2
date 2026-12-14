@@ -814,24 +814,41 @@ constants 10000/20000/30000/40000 of the skit state machine).
   second exit (`SCISSOR_1` `((0xE000 << 30) | 0x9FC0) << 10`, the value
   the first exit uses).
 * PS2 look (pnvnd's 1.3.6 sheet, Tales of Rebirth and Abyss style; the
-  1.3.6 outline of four black copies looked harsh): GS primitives through
-  `0x14F218` (one A+D register write per call, also `PRIM`, `RGBAQ`,
-  `XYZ2`; values built with `ori`/`dsll` so bit 31 is not sign extended
-  into Z). `TEST_1` alpha test on, `ALPHA_1 = 0x44` (the game's usual
-  blend). A dark band (alpha 0x48 of 0x80) from x 0 at y 394..420 of the
-  448 line space, solid to 10 pixels past the title, then a 64 pixel
-  Gouraud fade to alpha 0 (`TRISTRIP` with `IIP`). A grey key (side,
-  face, top light; untextured colours are 0..0xFF) at x 20, y 398, 58 x
-  16, with "SELECT" inside at scale `0x80` x `0xB0`; it moves down 2
-  lines and back every 32 frames like the dialogue's circle prompt. The
-  title in white at scale `0x90` x `0x100` (9 pixels per character, 12 in
-  1.3.6) at x 86, y 398. Text through the SLPS text API (the debug
-  coordinate display at `0x168F00` uses it the same way): `0x11AEF0`
-  (current parameter block), `0x11AE88` (block, x scale, y scale),
-  `0x11AE98` (block, r, g, b, a), `0x11AE70` (block, x, y; GS units,
-  origin `0x6C00`/`0x7900`, 16 per pixel across, 8 per line of the 448
-  line screen), `0x118D00` (string, `0xFF2000`; the second value limits
-  the width, 0 draws nothing).
+  1.3.6 outline of four black copies looked harsh; redrawn after 1.3.8):
+  GS primitives through `0x14F218` (one A+D register write per call, also
+  `PRIM`, `RGBAQ`, `XYZ2`; values built with `ori`/`dsll` so bit 31 is
+  not sign extended into Z). `TEST_1` alpha test on, `ALPHA_1 = 0x44`
+  (the game's usual blend). A dark band (alpha 0x3C of 0x80) from x 0 at
+  y 408..428 of the 448 line space with a 1 pixel border (alpha 0x5A) on
+  its top and bottom row, solid to 12 pixels past the title, then a 64
+  pixel Gouraud fade to alpha 0 (`TRISTRIP` with `IIP`). The SELECT
+  button is a 42 x 23 sprite at x 16, y 404, drawn as `SPRITE`
+  primitives, one run of pixels per call and colour (untextured colours
+  are 0..0xFF); an up and a down version swap every 32 frames like the
+  dialogue's circle prompt. The title in white at scale `0x80` x `0x115`
+  (8 pixels per character; 12 in 1.3.6, 9 in 1.3.7) at x 66, y 409, with
+  a black copy one pixel right and down at alpha 0x0D (about 10 %).
+  Text through the SLPS text API (the debug coordinate display at
+  `0x168F00` uses it the same way): `0x11AEF0` (current parameter
+  block), `0x11AE88` (block, x scale, y scale), `0x11AE98` (block, r, g,
+  b, a), `0x11AE70` (block, x, y; GS units, origin `0x6C00`/`0x7900`, 16
+  per pixel across, 8 per line of the 448 line screen), `0x118D00`
+  (string, `0xFF2000`; the second value limits the width, 0 draws
+  nothing).
+* PS2 fade in (after 1.3.8): every alpha (band, borders, button, title
+  and its shadow) is a table lookup, `alpha x level^2 / 12^2` for level 0
+  to 12, the squared curve of the window fade in the window drawing
+  function `0x10D178`. Level = frames drawn since the indicator appeared
+  (halfword at data + 4), so no multiplication is needed. The game's own
+  frame counter at `0x241F14` (`0x11AC50` adds 1 each main loop pass,
+  `0x11AC30` zeroes it) is stored at every draw (word at data + 8); a
+  jump of more than 4 or a smaller value means frames passed without the
+  indicator (event, dialogue, menu, battle, map change) and the level
+  restarts. The frame entry also restarts it when it hides the indicator.
+  The button sprites are drawn with `ABE` (alpha 0x80 = unchanged
+  colour). The game's menu panel text (`0x15B2E0`) also fades and scales
+  by a timer, but it needs the menu's 636 byte panel objects, so only the
+  curve of the window fade is reused, not its code.
 * PS2 1.3.6 also drew the title of a playing skit in the black bar at the
   top from the first text layer exit. Testers did not want it (it clashes
   with the theatre look, and the bar cuts the portraits anyway), so 1.3.7
