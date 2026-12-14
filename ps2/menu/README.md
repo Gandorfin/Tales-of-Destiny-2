@@ -418,11 +418,15 @@ Book shows).
 
 A skit starts when the player presses SELECT on the field, but nothing
 showed when one was available. While SELECT would start a skit not seen
-yet, the bottom left corner shows a grey SELECT key (pressed and released
-in turn, like the circle prompt in dialogue) and the skit's title (the
-Skit Hut title) in white on a translucent dark band that fades out to
-the right, in the style of Tales of Rebirth and Tales of the Abyss
-(since 1.3.7; 1.3.5 and 1.3.6 had yellow "SELECT" and a black outline).
+yet, the bottom left corner shows a SELECT button sprite (pressed and
+released in turn, like the circle prompt in dialogue) and the skit's
+title (the Skit Hut title) in white with a soft shadow on a translucent
+dark band with thin borders that fades out to the right. It fades in when
+it appears (after a map change, the menu, a dialogue, a battle or a skit).
+The look follows Tales of Rebirth and Tales of the Abyss (1.3.7) and was
+redrawn after 1.3.8: new button sprite (drawn by dreck, inspired by Tales
+of Symphonia and Abyss), smaller title, shadow, fade in. 1.3.5 and 1.3.6
+had yellow "SELECT" and a black outline.
 It is hidden whenever the game would ignore SELECT (events, dialogue,
 menus, during the skit) and once every available skit was seen. The game
 picks at random when several skits are available; SELECT plays the one

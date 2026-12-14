@@ -45,12 +45,13 @@ class Machine(BaseMachine):
 
 class Field:
     def __init__(self, candidates=(), pick=None, pad=0x100, lock=False, mode=0, mode6_busy=False, titles=None,
-                 seen=()):
+                 seen=(), fade=K.FADE_FRAMES):
         self.m = m = Machine({})
-        self.calls, self.prints = [], []
+        self.calls, self.prints, self.alphas = [], [], []
         self.body, self.labels = K.assemble()
         m.load(MEMBER_AT, self.body)
         m.write(K.LOCK, 1, 0x80 if lock else 0)
+        m.write(MEMBER_AT + self.labels['data'] + K.D_FADE, 2, fade)   # default: faded in already
         m.write(K.RAND_BLOCK, 4, RAND_AT)
         m.write(RAND_AT + K.RAND_STATE, 4, 0x12345678)
         titles = titles or {n: 'Skit %d' % n for n in range(1, 40)}
@@ -59,6 +60,8 @@ class Field:
             m.write(K.TITLES + 4 * n, 4, TITLE_AT + 0x40 * i)
         for n in seen:
             m.write(K.SEEN + n // 8, 1, m.read(K.SEEN + n // 8, 1) | (1 << (n % 8)))
+        self.counter = 1000                       # the game's frame counter, one per paint
+        m.write(MEMBER_AT + self.labels['data'] + K.D_LAST, 4, self.counter - 1)
         self.candidates, self.pick = list(candidates), pick
         self.state = {}
 
@@ -76,6 +79,7 @@ class Field:
 
         def rgba(r):
             self.state['rgb'] = (r[5], r[6], r[7])
+            self.state['alpha'] = r[8]
 
         def pos(r):
             self.state['pos'] = (r[5] & 0xFFFF, r[6] & 0xFFFF)
@@ -84,6 +88,7 @@ class Field:
             self.calls.append(('gs', r[4], r[5]))
 
         def text(r):
+            self.alphas.append(self.state['alpha'])
             self.prints.append((m.string(r[4]), self.state['rgb'], self.state['pos'], r[5], self.state['scale']))
         m.stubs = {K.PAD: pad_read, K.FIND: find,
                    K.MODE: lambda r: r.__setitem__(2, mode),
@@ -101,6 +106,7 @@ class Field:
         saved = list(m.r)
         m.r[2] = MEMBER_AT + self.labels[label]        # the trampoline's v0
         self.prints.clear()
+        self.alphas.clear()
         m.call(MEMBER_AT + self.labels[label])
         for reg in (16, 17, 18, 19, 20, 21, 22, 23, 29, 30):
             assert m.r[reg] == saved[reg], 'register %d not restored' % reg
@@ -115,6 +121,8 @@ class Field:
     def paint(self, entry='early', a1=0x1234):
         """the text layer's exit; returns the GS writes"""
         self.calls.clear()
+        self.m.write(K.FRAME_COUNTER, 4, self.counter)
+        self.counter += 1
         self.m.r[5] = a1
         self.run(entry, a0=0x40)
         return [c[1:] for c in self.calls if c[0] == 'gs']
@@ -124,6 +132,9 @@ class Field:
 
     def wanted(self):
         return self.m.read(MEMBER_AT + self.labels['data'] + K.D_WANT, 2)
+
+    def fade(self):
+        return self.m.read(MEMBER_AT + self.labels['data'] + K.D_FADE, 2)
 
     def texts(self):
         return [p[0] for p in self.prints]
@@ -208,35 +219,137 @@ class Paint(unittest.TestCase):
         f = Field([4], titles={4: 'All Set'})
         f.frame()
         writes = f.paint()
-        (label, lc, lpos, lflags, lscale), (title, tc, tpos, _, tscale) = f.prints
-        self.assertEqual((label, lc, lflags, lscale), ('SELECT', K.LABEL_RGB, K.PRINT_FLAGS, K.LABEL_SCALE))
-        self.assertEqual((title, tc, tscale), ('All Set', K.WHITE, K.TITLE_SCALE))
-        self.assertIn(lpos[1], (K.gs_y(K.LABEL_Y), K.gs_y(K.LABEL_Y) + 8 * K.PRESS))
-        self.assertEqual(tpos, (K.gs_x(K.TITLE_X), K.gs_y(K.TITLE_Y)))
+        (stitle, sc, spos, sflags, sscale), (title, tc, tpos, tflags, tscale) = f.prints
+        self.assertEqual((stitle, sc, spos, sflags, sscale),
+                         ('All Set', K.SHADOW, (K.gs_x(K.TITLE_X + 1), K.gs_y(K.TITLE_Y + 1)), K.PRINT_FLAGS, K.TITLE_SCALE))
+        self.assertEqual((title, tc, tpos, tflags, tscale),
+                         ('All Set', K.WHITE, (K.gs_x(K.TITLE_X), K.gs_y(K.TITLE_Y)), K.PRINT_FLAGS, K.TITLE_SCALE))
         self.assertEqual(f.wanted(), 0)               # asked once, drawn once
         regs = [w[0] for w in writes]
         self.assertEqual(regs[0], K.SCISSOR_1)        # the early exit sets the full scissor
         self.assertIn((K.GS_TEST_1, K.TEST_TEXT), writes)
         self.assertIn((K.GS_ALPHA_1, K.ALPHA_BLEND), writes)
-        # the band: sprite from x 0, then the fade strip ending at alpha 0
-        i = writes.index((K.GS_PRIM, K.PRIM_SPRITE | K.PRIM_ABE))
-        self.assertEqual(writes[i + 1], (K.GS_RGBAQ, K.rgba(K.BG_RGBA[:3], K.BG_RGBA[3])))
+        # the band + 1px top/bottom borders: each is a solid sprite then a fade strip ending at alpha 0
         end = K.gs_x(K.TITLE_X + K.BG_PAD + K.TITLE_ADVANCE * len('All Set'))
-        self.assertEqual(writes[i + 2], (K.GS_XYZ2, (K.gs_y(K.BG_Y0) << 16) | K.gs_x(0)))
-        self.assertEqual(writes[i + 3], (K.GS_XYZ2, (K.gs_y(K.BG_Y1) << 16) | end))
-        self.assertEqual(writes[i + 4], (K.GS_PRIM, K.PRIM_TRISTRIP | K.PRIM_IIP | K.PRIM_ABE))
-        self.assertEqual(writes[i + 5:i + 7], [(K.GS_XYZ2, (K.gs_y(y) << 16) | end) for y in (K.BG_Y0, K.BG_Y1)])
-        self.assertEqual(writes[i + 7], (K.GS_RGBAQ, K.rgba(K.BG_RGBA[:3], 0)))
-        self.assertEqual(writes[i + 9], (K.GS_XYZ2, (K.gs_y(K.BG_Y1) << 16) | (end + 16 * K.FADE)))
+        i = writes.index((K.GS_PRIM, K.PRIM_SPRITE | K.PRIM_ABE))
+        for strip, (y0, y1, col) in enumerate(((K.BG_Y0, K.BG_Y0 + 1, K.BORDER_RGBA),
+                                               (K.BG_Y0 + 1, K.BG_Y1 - 1, K.BG_RGBA),
+                                               (K.BG_Y1 - 1, K.BG_Y1, K.BORDER_RGBA))):
+            base = i + 10 * strip
+            self.assertEqual(writes[base], (K.GS_PRIM, K.PRIM_SPRITE | K.PRIM_ABE))
+            self.assertEqual(writes[base + 1], (K.GS_RGBAQ, K.rgba(col[:3], col[3])))
+            self.assertEqual(writes[base + 2], (K.GS_XYZ2, (K.gs_y(y0) << 16) | K.gs_x(0)))
+            self.assertEqual(writes[base + 3], (K.GS_XYZ2, (K.gs_y(y1) << 16) | end))
+            self.assertEqual(writes[base + 4], (K.GS_PRIM, K.PRIM_TRISTRIP | K.PRIM_IIP | K.PRIM_ABE))
+            self.assertEqual(writes[base + 5:base + 7], [(K.GS_XYZ2, (K.gs_y(y) << 16) | end) for y in (y0, y1)])
+            self.assertEqual(writes[base + 7], (K.GS_RGBAQ, K.rgba(col[:3], 0)))
+            self.assertEqual(writes[base + 9], (K.GS_XYZ2, (K.gs_y(y1) << 16) | (end + 16 * K.FADE)))
 
     def test_button_blinks(self):
         f = Field([4], titles={4: 'All Set'})
-        ys = set()
+        states = set()
         for _ in range(2 * K.BLINK):
             f.frame()
+            writes = f.paint()
+            # count GS_XYZ2 writes for the button sprite (after GS_PRIM = PRIM_SPRITE)
+            i = len(writes) - 1 - writes[::-1].index((K.GS_PRIM, K.PRIM_SPRITE | K.PRIM_ABE))
+            xyz_count = sum(1 for reg, _ in writes[i + 1:] if reg == K.GS_XYZ2)
+            states.add(xyz_count)
+        up_rects = sum(len(r) for r in K.CAP_UP_RECTS.values()) + sum(len(r) for r in K.BTN_LABEL_RECTS.values())
+        down_rects = sum(len(r) for r in K.CAP_DOWN_RECTS.values()) + sum(len(r) for r in K.BTN_LABEL_RECTS.values())
+        self.assertEqual(states, {2 * up_rects, 2 * down_rects})
+
+    def test_fade_in(self):
+        # the band, button and title fade in over FADE_FRAMES frames, then stay
+        f = Field([4], titles={4: 'All Set'}, fade=0)
+        seen = []
+        for _ in range(K.FADE_FRAMES + 3):
+            f.frame()
+            writes = f.paint()
+            level = f.fade()
+            band = [v for reg, v in writes if reg == K.GS_RGBAQ]
+            border = band[0] >> 24
+            seen.append((level, border, list(f.alphas)))
+        for n, (level, border, alphas) in enumerate(seen):
+            want = min(n + 1, K.FADE_FRAMES)
+            self.assertEqual(level, want)
+            self.assertEqual(border, K.BORDER_RGBA[3] * want ** 2 // K.FADE_FRAMES ** 2)
+            self.assertEqual(alphas, [K.SHADOW_ALPHA * want ** 2 // K.FADE_FRAMES ** 2, K.TEXT_ALPHA * want ** 2 // K.FADE_FRAMES ** 2])
+        self.assertEqual(seen[-1][1:], (K.BORDER_RGBA[3], [K.SHADOW_ALPHA, K.TEXT_ALPHA]))
+
+    def test_fade_levels_in_every_part(self):
+        f = Field([4], titles={4: 'All Set'}, fade=5)
+        f.frame()
+        writes = f.paint()
+        level = 6
+        rgbaq = [v for reg, v in writes if reg == K.GS_RGBAQ]
+        a = lambda base: base * level ** 2 // K.FADE_FRAMES ** 2
+        # band: border, (fade end 0), bg, (0), border, (0); then one colour per sprite group
+        self.assertEqual(rgbaq[0], a(K.BORDER_RGBA[3]) << 24)
+        self.assertEqual(rgbaq[1], 0)
+        self.assertEqual(rgbaq[2], a(K.BG_RGBA[3]) << 24)
+        self.assertEqual(rgbaq[4], a(K.BORDER_RGBA[3]) << 24)
+        buttons = rgbaq[6:]
+        self.assertTrue(buttons)
+        self.assertTrue(all(v >> 24 == a(K.TEXT_ALPHA) for v in buttons))
+        self.assertEqual(f.alphas, [a(K.SHADOW_ALPHA), a(K.TEXT_ALPHA)])
+
+    def test_full_fade_keeps_the_old_look(self):
+        f = Field([4], titles={4: 'All Set'})
+        f.frame()
+        writes = f.paint()
+        rgbaq = [v for reg, v in writes if reg == K.GS_RGBAQ]
+        self.assertEqual(rgbaq[0], K.rgba(K.BORDER_RGBA[:3], K.BORDER_RGBA[3]))
+        self.assertEqual(rgbaq[2], K.rgba(K.BG_RGBA[:3], K.BG_RGBA[3]))
+        self.assertTrue(all(v >> 24 == K.TEXT_ALPHA for v in rgbaq[6:]))
+        self.assertEqual(f.alphas, [K.SHADOW_ALPHA, K.TEXT_ALPHA])
+
+    def test_fade_restarts_after_hiding(self):
+        f = Field([4], titles={4: 'All Set'}, fade=0)
+        for _ in range(3):
+            f.frame()
             f.paint()
-            ys.add(f.prints[0][2][1])
-        self.assertEqual(ys, {K.gs_y(K.LABEL_Y), K.gs_y(K.LABEL_Y) + 8 * K.PRESS})
+        self.assertEqual(f.fade(), 3)
+        f.candidates = []                             # the game would play nothing: hidden
+        f.frame()
+        self.assertEqual(f.fade(), 0)
+        f.candidates = [4]
+        f.frame()
+        f.paint()
+        self.assertEqual(f.fade(), 1)
+        f2 = Field([4], titles={4: 'All Set'}, lock=True)
+        f2.frame()
+        self.assertEqual(f2.fade(), 0)                # locked (no skits): reset as well
+
+    def test_fade_restarts_after_a_gap(self):
+        # dialogue, menu, battle, map change: frames pass without the indicator
+        for jump in (10, 400, -900):                  # -900: the game zeroed its counter
+            f = Field([4], titles={4: 'All Set'})
+            f.frame()
+            f.paint()
+            self.assertEqual(f.fade(), K.FADE_FRAMES)  # steady: no restart
+            f.counter += jump
+            f.frame()
+            f.paint()
+            self.assertEqual(f.fade(), 1, jump)
+            f.frame()
+            f.paint()
+            self.assertEqual(f.fade(), 2)
+
+    def test_small_gaps_keep_the_fade(self):
+        f = Field([4], titles={4: 'All Set'}, fade=5)
+        for step in (1, 2, K.FADE_GAP, 1):             # a loop that ticks now and then twice
+            f.counter += step - 1
+            f.frame()
+            f.paint()
+        self.assertEqual(f.fade(), 9)
+
+    def test_fade_waits_while_the_field_does_not_ask(self):
+        f = Field([4], titles={4: 'All Set'}, fade=0)
+        f.frame()
+        f.paint()
+        f.paint()                                     # no new ask: nothing drawn, no step
+        self.assertEqual(f.fade(), 1)
 
     def test_names_in_titles(self):
         # some titles are or hold a character name code (07 n 00 00 00);
@@ -264,7 +377,7 @@ class Paint(unittest.TestCase):
         self.assertEqual(writes, [(0x40, 0x777)])      # the game's own scissor call only
         f.frame()
         f.paint('layer', a1=0x777)
-        self.assertEqual(f.texts(), ['SELECT', 'All Set'])
+        self.assertEqual(f.texts(), ['All Set', 'All Set'])
         self.assertEqual(f.calls[0], ('gs', 0x40, 0x777))
 
 

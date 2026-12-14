@@ -61,6 +61,10 @@ What it adds:
   the portraits and the minimap; its two exits (C, D) draw the indicator
   when the frame entry asked in the same frame. Name codes (07 n 00 00
   00) in a title become the English names.
+* Fade in: every alpha comes from a table (level 0..FADE_FRAMES, squared
+  curve like the game's window fade); the level counts the frames drawn
+  and restarts when the game's frame counter (0x241F14) jumps, i.e. after
+  a dialogue, menu, battle or map change.
 """
 import argparse
 import os
@@ -122,32 +126,149 @@ PRIM_SPRITE = 6
 PRIM_TRISTRIP = 4
 PRIM_IIP, PRIM_ABE = 0x08, 0x40
 
-# Layout, 640 x 448 space (pnvnd's v1.3.6 report: Tales of Rebirth style;
-# a CRT still shows it).
-BG_Y0, BG_Y1 = 394, 420         # translucent dark band behind button and title
-BG_RGBA = (0, 0, 0, 0x48)       # 0x80 = opaque
-FADE = 64                       # pixels over which the band fades out on the right
-BG_PAD = 10                     # band past the end of the title before the fade
-BX, BY, BW, BH = 20, 398, 58, 16    # the SELECT button
-PRESS = 2                       # lines the button moves down when "pressed"
+# Layout, 640 x 448 space (20px translucent band + 1px borders + SELECT
+# button sprite + centered title; a CRT still shows it).
+BG_Y0, BG_Y1 = 408, 428         # 20px translucent dark band behind button and title
+BG_RGBA = (0, 0, 0, 0x3C)       # Option A (~47%): 0x80 = opaque
+BORDER_RGBA = (0, 0, 0, 0x5A)   # 1px top/bottom border (~71%)
+FADE = 64                       # pixels over which the band & borders fade out on the right
+BG_PAD = 12                     # band past the end of the title before the fade
+BX, BY, BW, BH = 16, 404, 42, 23    # the SELECT button sprite (42x23)
 BLINK = 0x20                    # frames per button state (animated like the O prompt)
-KEY_SIDE = (0x18, 0x18, 0x1C)   # untextured colours: 0xFF = full
-KEY_FACE = (0x50, 0x50, 0x58)
-KEY_LIGHT = (0x88, 0x88, 0x90)
-LABEL = 'SELECT'
-LABEL_X, LABEL_Y = BX + 5, BY + 3
-LABEL_SCALE = (0x80, 0xB0)      # 8 pixels per character
-LABEL_RGB = (0x6C, 0x6C, 0x70)  # text colours: 0x80 = full
-TITLE_X, TITLE_Y = BX + BW + 8, 398
-TITLE_SCALE = (0x90, 0x100)     # 9 pixels per character (pnvnd: about 70 % of 1.3.6's 12)
-TITLE_ADVANCE = 9
+TITLE_X, TITLE_Y = 66, 409      # padding after button; ~17 px tall text, top at 409 (centered in 408..428)
+TITLE_SCALE = (0x80, 0x115)     # 8 pixels per character (16 GS units per pixel); height 0x125 less 1 pixel
+TITLE_ADVANCE = 8
 WHITE = (0x80, 0x80, 0x80)
+SHADOW = (0x00, 0x00, 0x00)
+TEXT_ALPHA = 0x80               # 0x80 = opaque
+SHADOW_ALPHA = 0x0D             # 10 % visible (0x80 = opaque)
 NAMES = ('Kyle', 'Reala', 'Loni', 'Judas', 'Nanaly', 'Harold')   # title code 07 n (n = 1..6)
 MAGIC = b'SKIN'
 CODE_AT = 8                     # offset of the frame entry from MAGIC
 # data block after the code
-D_SHOWN, D_WANT, D_LABEL, D_TICK, D_NAMES, D_BUF = 0, 2, 4, 12, 16, 64
+D_SHOWN, D_WANT, D_FADE, D_LAST, D_TICK, D_NAMES, D_BUF = 0, 2, 4, 8, 12, 16, 64
 BUF_CHARS = 60
+D_SPRITES = D_BUF + BUF_CHARS + 4
+
+# SELECT button sprite - inspired by Tales of Symphonia and Abyss, hand drawn by dreck
+# pixel runs grouped by RGB color: {rgb_tuple: [(x0, y0, x1, y1), ...]}.
+CAP_UP_RECTS = {
+    (0x11, 0x11, 0x11): [
+        (13,0,28,1), (12,1,13,2), (28,1,29,2), (12,2,13,3), (28,2,29,3), (11,3,12,4),
+        (29,3,30,4), (11,4,12,5), (29,4,30,5), (11,5,12,6), (29,5,30,6), (11,6,12,7),
+        (29,6,30,7), (11,7,12,8), (29,7,30,8), (11,8,12,9), (29,8,30,9), (11,9,12,10),
+        (29,9,30,10), (11,10,12,11), (29,10,30,11), (12,11,29,12),
+    ],
+    (0x4b, 0x4b, 0x4b): [
+        (13,1,14,2), (27,1,28,2), (12,3,13,4), (28,3,29,4), (28,6,29,7),
+    ],
+    (0x68, 0x68, 0x68): [
+        (14,1,15,2), (13,2,14,3), (13,3,14,4), (12,4,14,5), (12,5,14,6), (13,6,27,7),
+        (13,7,14,8), (13,8,14,9), (13,9,14,10), (12,10,14,11),
+    ],
+    (0x54, 0x54, 0x54): [
+        (15,1,27,2), (14,2,28,3), (14,3,28,4), (14,4,29,5), (14,5,29,6), (27,6,28,7),
+    ],
+    (0x86, 0x86, 0x86): [
+        (12,6,13,7), (12,7,13,8), (12,8,13,9), (12,9,13,10),
+    ],
+    (0x3d, 0x3d, 0x3d): [
+        (14,7,29,8), (14,8,29,9), (14,9,29,10), (14,10,29,11),
+    ],
+}
+CAP_DOWN_RECTS = {
+    (0x11, 0x11, 0x11): [
+        (13,2,28,3), (12,3,13,4), (28,3,29,4), (12,4,13,5), (28,4,29,5), (11,5,12,6),
+        (29,5,30,6), (11,6,12,7), (29,6,30,7), (11,7,12,8), (29,7,30,8), (11,8,12,9),
+        (29,8,30,9), (11,9,12,10), (29,9,30,10), (11,10,12,11), (29,10,30,11), (12,11,29,12),
+    ],
+    (0x4b, 0x4b, 0x4b): [
+        (13,3,14,4), (27,3,28,4), (12,5,13,6), (28,5,29,6), (28,8,29,9),
+    ],
+    (0x68, 0x68, 0x68): [
+        (14,3,15,4), (13,4,14,5), (13,5,14,6), (12,6,14,7), (12,7,14,8), (13,8,27,9),
+        (13,9,14,10), (12,10,14,11),
+    ],
+    (0x54, 0x54, 0x54): [
+        (15,3,27,4), (14,4,28,5), (14,5,28,6), (14,6,29,7), (14,7,29,8), (27,8,28,9),
+    ],
+    (0x86, 0x86, 0x86): [
+        (12,8,13,9), (12,9,13,10),
+    ],
+    (0x3d, 0x3d, 0x3d): [
+        (14,9,29,10), (14,10,29,11),
+    ],
+}
+BTN_LABEL_RECTS = {
+    (0x1e, 0x1e, 0x1e): [
+        (2,14,18,15), (21,14,41,15), (2,15,3,16), (8,15,10,16), (15,15,16,16), (17,15,18,16),
+        (21,15,22,16), (27,15,29,16), (34,15,35,16), (40,15,41,16), (2,16,3,17),
+        (4,16,10,17), (11,16,16,17), (17,16,18,17), (21,16,22,17), (23,16,29,17),
+        (30,16,37,17), (38,16,41,17), (2,17,3,18), (4,17,10,18), (11,17,16,18),
+        (17,17,18,18), (21,17,22,18), (23,17,29,18), (30,17,31,18), (36,17,37,18),
+        (38,17,39,18), (2,18,3,19), (8,18,10,19), (15,18,16,19), (17,18,18,19),
+        (21,18,22,19), (27,18,29,19), (30,18,31,19), (36,18,37,19), (38,18,39,19),
+        (2,19,7,20), (8,19,10,20), (11,19,16,20), (17,19,18,20), (21,19,22,20),
+        (23,19,29,20), (30,19,31,20), (36,19,37,20), (38,19,39,20), (2,20,7,21),
+        (8,20,10,21), (11,20,16,21), (17,20,22,21), (23,20,29,21), (30,20,35,21),
+        (36,20,37,21), (38,20,39,21), (2,21,3,22), (8,21,10,22), (15,21,16,22),
+        (21,21,22,22), (27,21,29,22), (34,21,35,22), (36,21,37,22), (38,21,39,22),
+        (2,22,35,23), (36,22,39,23),
+    ],
+    (0xaf, 0xaf, 0xaf): [
+        (3,15,8,16), (10,15,15,16), (16,15,17,16), (22,15,27,16), (29,15,34,16),
+        (35,15,40,16), (3,16,4,17), (10,16,11,17), (16,16,17,17), (22,16,23,17),
+        (29,16,30,17), (37,16,38,17), (3,17,4,18), (10,17,11,18), (16,17,17,18),
+        (22,17,23,18), (29,17,30,18), (37,17,38,18), (3,18,8,19), (10,18,14,19),
+        (16,18,17,19), (22,18,26,19), (29,18,30,19), (37,18,38,19), (7,19,8,20),
+        (10,19,11,20), (16,19,17,20), (22,19,23,20), (29,19,30,20), (37,19,38,20),
+        (7,20,8,21), (10,20,11,21), (16,20,17,21), (22,20,23,21), (29,20,30,21),
+        (37,20,38,21), (3,21,8,22), (10,21,15,22), (16,21,21,22), (22,21,27,22),
+        (29,21,34,22), (37,21,38,22),
+    ],
+    (0x68, 0x68, 0x68): [
+        (14,18,15,19), (26,18,27,19),
+    ],
+}
+
+
+def pack_sprite_table(groups):
+    """Pack {rgb: [(x0, y0, x1, y1), ...]} into (r, g, b, count, x0, y0, x1, y1, ...) + 4-byte 0 terminator."""
+    out = bytearray()
+    for (r, g, b), rects in groups.items():
+        assert 1 <= len(rects) <= 255
+        out.extend((r, g, b, len(rects)))
+        for x0, y0, x1, y1 in rects:
+            out.extend((x0, y0, x1, y1))
+    out.extend((0, 0, 0, 0))
+    return bytes(out)
+
+
+CAP_UP_BIN = pack_sprite_table(CAP_UP_RECTS)
+CAP_DOWN_BIN = pack_sprite_table(CAP_DOWN_RECTS)
+BTN_LABEL_BIN = pack_sprite_table(BTN_LABEL_RECTS)
+D_CAP_UP = D_SPRITES
+D_CAP_DOWN = D_CAP_UP + len(CAP_UP_BIN)
+D_BTN_LABEL = D_CAP_DOWN + len(CAP_DOWN_BIN)
+
+# Fade in: while the indicator is shown, D_FADE counts the frames drawn since
+# it appeared, up to FADE_FRAMES. Every alpha is looked up in a table (one row
+# per alpha, one byte per level, from 0 to the normal value along the game's
+# window fade curve: alpha x level^2 / max^2, as the window code at 0x10D178
+# does), so the code needs no multiplication. The last level equals the old fixed values.
+FADE_FRAMES = 12
+# The game's frame counter (0x11AC50 adds 1 per main loop pass, the loops at
+# 0x1074B8 and 0x107C80 call it; 0x11AC30 zeroes it). D_LAST holds its value
+# at the last frame the indicator was drawn. A jump of more than FADE_GAP
+# (or the counter going back) means frames passed without the indicator: a
+# dialogue, menu, battle or map change. Then the fade starts again.
+FRAME_COUNTER = 0x241F14
+FADE_GAP = 4
+ROW_BORDER, ROW_BG, ROW_TEXT, ROW_SHADOW = range(4)
+ALPHA_ROWS = (BORDER_RGBA[3], BG_RGBA[3], TEXT_ALPHA, SHADOW_ALPHA)    # text row also drives the button
+ALPHA_STRIDE = FADE_FRAMES + 1
+ALPHA_BIN = bytes(a * level * level // (FADE_FRAMES * FADE_FRAMES) for a in ALPHA_ROWS for level in range(ALPHA_STRIDE))
+D_ALPHA = D_BTN_LABEL + len(BTN_LABEL_BIN)
 
 _NAMES = 'zero at v0 v1 a0 a1 a2 a3 t0 t1 t2 t3 t4 t5 t6 t7 s0 s1 s2 s3 s4 s5 s6 s7 t8 t9 k0 k1 gp sp fp ra'.split()
 
@@ -229,6 +350,14 @@ def hook_code():
         ops.append(or_('a1', 'a1', x_reg) if x_reg else ori('a1', 'a1', gs_x(px)))
         return ops
 
+    def lookup(reg, row):
+        """reg = alpha of that table row at the current fade level (s0 = data, s5 = level)"""
+        return [A.addu(reg, 's0', 's5'), A.lbu(reg, D_ALPHA + row * ALPHA_STRIDE, reg)]
+
+    def rgba_ops(c, row):
+        """a1 = RGBAQ value of colour c with the faded alpha of that row (bit 31 stays zero extended)"""
+        return lookup('t0', row) + [dsll('t0', 't0', 24)] + li('t1', rgb(c)) + [or_('a1', 't0', 't1')]
+
     def sprite(x0, y0, x1, y1, dy=False):
         gs(GS_XYZ2, value_ops=xy(x0, y0, dy))
         gs(GS_XYZ2, value_ops=xy(x1, y1, dy))
@@ -283,6 +412,11 @@ def hook_code():
     o('hide')
     o(sh('zero', D_SHOWN, 's2'))
     o('out')
+    ext(A.lhu('t0', D_WANT, 's2'))                    # nothing asked: the next appearance fades in again
+    o(bnez('t0', 'out_keep'))
+    o(A.NOP)
+    ext(sh('zero', D_FADE, 's2'))
+    o('out_keep')
     ext(A.lw('v0', 0x50, 'sp'),
         A.ld('ra', 0x00, 'sp'), A.ld('s0', 0x10, 'sp'), A.ld('s1', 0x20, 'sp'), A.ld('s2', 0x30, 'sp'),
         A.jr('ra'), A.addiu('sp', 'sp', 0x90))
@@ -349,30 +483,68 @@ def hook_code():
     ext(A.ld('ra', 0x00, 'sp'), A.ld('s0', 0x10, 'sp'), A.ld('s1', 0x20, 'sp'),
         A.jr('ra'), A.addiu('sp', 'sp', 0x30))
 
-    # --- text(a0 string, a1 GS x, a2 GS y, a3 rgb, t0 x scale, t1 y scale) --
+    # --- text(a0 string, a1 GS x, a2 GS y, a3 rgb, t0 x scale, t1 y scale, t2 alpha) --
     o('text')
     ext(A.addiu('sp', 'sp', -0x80),
         A.sd('ra', 0x00, 'sp'), A.sd('s0', 0x10, 'sp'), A.sd('s1', 0x20, 'sp'), A.sd('s2', 0x30, 'sp'),
         A.sd('s3', 0x40, 'sp'), A.sd('s5', 0x48, 'sp'),
         A.move('s0', 'a0'), A.move('s1', 'a1'), A.move('s2', 'a2'), A.move('s3', 'a3'),
         A.sll('s5', 't0', 16), or_('s5', 's5', 't1'),
+        sw('t2', 0x60, 'sp'),
         A.sd('zero', 0x50, 'sp'), A.sd('zero', 0x58, 'sp'),
         A.jal(SET_BLOCK), A.addiu('a0', 'sp', 0x50),
         A.addiu('a0', 'sp', 0x50), A.srl('a1', 's5', 16), A.andi('a2', 's5', 0xFFFF),
         A.jal(SET_SCALE), A.NOP,
         A.addiu('a0', 'sp', 0x50), A.andi('a1', 's3', 0xFF), A.srl('a2', 's3', 8), A.andi('a2', 'a2', 0xFF),
-        A.srl('a3', 's3', 16), A.jal(SET_RGBA), A.addiu('t0', 'zero', 0x80),
+        A.srl('a3', 's3', 16), A.jal(SET_RGBA), A.lw('t0', 0x60, 'sp'),
         A.addiu('a0', 'sp', 0x50), A.move('a1', 's1'), A.jal(SET_POS), A.move('a2', 's2'),
         A.move('a0', 's0'), A.lui('a1', PRINT_FLAGS >> 16),
         A.jal(PRINT), ori('a1', 'a1', PRINT_FLAGS & 0xFFFF),
         A.ld('ra', 0x00, 'sp'), A.ld('s0', 0x10, 'sp'), A.ld('s1', 0x20, 'sp'), A.ld('s2', 0x30, 'sp'),
         A.ld('s3', 0x40, 'sp'), A.ld('s5', 0x48, 'sp'), A.jr('ra'), A.addiu('sp', 'sp', 0x80))
 
+    # --- draw_sprite(a0 table): draw packed (r,g,b,count, x0,y0,x1,y1...) at (BX, BY)
+    o('draw_sprite')
+    ext(A.addiu('sp', 'sp', -0x30),
+        A.sd('ra', 0x00, 'sp'), A.sd('s0', 0x10, 'sp'), A.sd('s1', 0x20, 'sp'),
+        A.move('s0', 'a0'))
+    o('ds_group')
+    ext(A.lbu('s1', 3, 's0'))
+    o(beqz('s1', 'ds_done'))
+    o(A.NOP)
+    ext(A.lbu('t0', 0, 's0'), A.lbu('t1', 1, 's0'), A.lbu('t2', 2, 's0'),
+        A.sll('t1', 't1', 8), A.sll('t2', 't2', 16),
+        or_('a1', 't0', 't1'), or_('a1', 'a1', 't2'),
+        dsll('t3', 's6', 24), or_('a1', 'a1', 't3'),                  # alpha: s6 (the faded text alpha)
+        A.jal(GS_SET), A.addiu('a0', 'zero', GS_RGBAQ),
+        A.addiu('s0', 's0', 4))
+    o('ds_rect')
+    ext(A.lbu('t0', 0, 's0'), A.lbu('t1', 1, 's0'),
+        A.sll('t0', 't0', 4), A.sll('t1', 't1', 3),
+        ori('t2', 'zero', gs_x(BX)), ori('t3', 'zero', gs_y(BY)),
+        A.addu('t0', 't0', 't2'), A.addu('t1', 't1', 't3'),
+        dsll('t1', 't1', 16), or_('a1', 't1', 't0'),
+        A.jal(GS_SET), A.addiu('a0', 'zero', GS_XYZ2))
+    ext(A.lbu('t0', 2, 's0'), A.lbu('t1', 3, 's0'),
+        A.sll('t0', 't0', 4), A.sll('t1', 't1', 3),
+        ori('t2', 'zero', gs_x(BX)), ori('t3', 'zero', gs_y(BY)),
+        A.addu('t0', 't0', 't2'), A.addu('t1', 't1', 't3'),
+        dsll('t1', 't1', 16), or_('a1', 't1', 't0'),
+        A.jal(GS_SET), A.addiu('a0', 'zero', GS_XYZ2),
+        A.addiu('s1', 's1', -1))
+    o(bnez('s1', 'ds_rect'))
+    o(A.addiu('s0', 's0', 4))
+    o(b('ds_group'))
+    o(A.NOP)
+    o('ds_done')
+    ext(A.ld('ra', 0x00, 'sp'), A.ld('s0', 0x10, 'sp'), A.ld('s1', 0x20, 'sp'),
+        A.jr('ra'), A.addiu('sp', 'sp', 0x30))
+
     # --- paint(s0 data): the indicator, if the field asked for it this frame
     o('paint')
     ext(A.addiu('sp', 'sp', -0x60),
         A.sd('ra', 0x00, 'sp'), A.sd('s1', 0x10, 'sp'), A.sd('s2', 0x20, 'sp'), A.sd('s3', 0x30, 'sp'),
-        A.sd('s4', 0x40, 'sp'))
+        A.sd('s4', 0x40, 'sp'), A.sd('s5', 0x50, 'sp'), A.sd('s6', 0x58, 'sp'))
     o(A.lhu('t0', D_WANT, 's0'))
     o(beqz('t0', 'paint_end'))
     o(sh('zero', D_WANT, 's0'))
@@ -380,6 +552,20 @@ def hook_code():
     o(bal('title'))
     o(A.NOP)
     o(beqz('v0', 'paint_end'))
+    # not drawn for a while (counter jumped or went back): fade in again
+    ext(*load_word('t2', FRAME_COUNTER), A.lw('t1', D_LAST, 's0'), sw('t2', D_LAST, 's0'),
+        A.subu('t1', 't2', 't1'), A.sltiu('t1', 't1', FADE_GAP + 1))
+    o(bnez('t1', 'fade_go'))
+    o(A.NOP)
+    ext(sh('zero', D_FADE, 's0'))
+    o('fade_go')
+    # fade level s5 = frames drawn so far (1 on the first frame) up to FADE_FRAMES
+    ext(A.lhu('t0', D_FADE, 's0'), A.sltiu('t1', 't0', FADE_FRAMES))
+    o(beqz('t1', 'fade_full'))
+    o(A.move('s5', 't0'))
+    ext(A.addiu('s5', 't0', 1), sh('s5', D_FADE, 's0'))
+    o('fade_full')
+    ext(*lookup('s6', ROW_TEXT))                      # button alpha, for draw_sprite
     # copy the title into the buffer; code 07 n (5 bytes) = character name n
     ext(A.move('t0', 'v0'), A.addiu('s1', 's0', D_BUF), A.move('t1', 's1'),
         A.addiu('t5', 's1', BUF_CHARS))
@@ -413,54 +599,54 @@ def hook_code():
     o('copied')
     ext(sb('zero', 0, 't1'), A.subu('s2', 't1', 's1'))       # s2 = length
     # s3 = end of the solid band (GS x) = title x + length x advance + pad
-    assert TITLE_ADVANCE == 9                                  # 144 n = 128 n + 16 n
-    ext(A.sll('t0', 's2', 7), A.sll('t1', 's2', 4), A.addu('t0', 't0', 't1'),
+    assert TITLE_ADVANCE == 8                                  # 128 n
+    ext(A.sll('t0', 's2', 7),
         *li('s3', gs_x(TITLE_X + BG_PAD)), A.addu('s3', 's3', 't0'))
-    # s4 = button offset: 0 or PRESS lines, switching every BLINK frames
+    # s4 = cap sprite offset (D_CAP_UP or D_CAP_DOWN), switching every BLINK frames
     ext(A.lw('t0', D_TICK, 's0'), A.addiu('t0', 't0', 1), sw('t0', D_TICK, 's0'),
-        A.andi('t0', 't0', BLINK), A.move('s4', 'zero'))
+        A.andi('t0', 't0', BLINK), A.addiu('s4', 's0', D_CAP_UP))
     o(beqz('t0', 'released'))
     o(A.NOP)
-    o(A.addiu('s4', 'zero', 8 * PRESS))
+    o(A.addiu('s4', 's0', D_CAP_DOWN))
     o('released')
     # GS state for the primitives: alpha test (font cells), usual blend
     gs(GS_TEST_1, TEST_TEXT)
     gs(GS_ALPHA_1, ALPHA_BLEND)
-    # the band: a solid part, then a fade to the right (Gouraud strip)
-    bg = rgba(BG_RGBA[:3], BG_RGBA[3])
-    gs(GS_PRIM, PRIM_SPRITE | PRIM_ABE)
-    gs(GS_RGBAQ, bg)
-    gs(GS_XYZ2, value_ops=xy(0, BG_Y0))
-    gs(GS_XYZ2, value_ops=xy(0, BG_Y1, x_reg='s3'))
-    gs(GS_PRIM, PRIM_TRISTRIP | PRIM_IIP | PRIM_ABE)
-    gs(GS_XYZ2, value_ops=xy(0, BG_Y0, x_reg='s3'))
-    gs(GS_XYZ2, value_ops=xy(0, BG_Y1, x_reg='s3'))
-    ext(A.addiu('s3', 's3', 16 * FADE))
-    gs(GS_RGBAQ, rgba(BG_RGBA[:3], 0))
-    gs(GS_XYZ2, value_ops=xy(0, BG_Y0, x_reg='s3'))
-    gs(GS_XYZ2, value_ops=xy(0, BG_Y1, x_reg='s3'))
-    # the button: dark side below (seen while released), face, top light
-    gs(GS_PRIM, PRIM_SPRITE)
-    gs(GS_RGBAQ, rgba(KEY_SIDE))
-    sprite(BX + 1, BY + PRESS, BX + BW - 1, BY + BH + PRESS)
-    gs(GS_RGBAQ, rgba(KEY_FACE))
-    sprite(BX + 1, BY, BX + BW - 1, BY + BH, dy=True)
-    sprite(BX, BY + 2, BX + 1, BY + BH - 2, dy=True)
-    sprite(BX + BW - 1, BY + 2, BX + BW, BY + BH - 2, dy=True)
-    gs(GS_RGBAQ, rgba(KEY_LIGHT))
-    sprite(BX + 2, BY, BX + BW - 2, BY + 2, dy=True)
-    # the texts (the button label moves with the button)
-    ext(A.addiu('a0', 's0', D_LABEL), *li('a1', gs_x(LABEL_X)), *li('a2', gs_y(LABEL_Y)),
-        A.addu('a2', 'a2', 's4'), *li('a3', rgb(LABEL_RGB)), *li('t0', LABEL_SCALE[0]))
+    # the band + 1px top/bottom borders: solid part, then fade to the right
+    for y0, y1, col, row in ((BG_Y0, BG_Y0 + 1, BORDER_RGBA, ROW_BORDER),
+                             (BG_Y0 + 1, BG_Y1 - 1, BG_RGBA, ROW_BG),
+                             (BG_Y1 - 1, BG_Y1, BORDER_RGBA, ROW_BORDER)):
+        gs(GS_PRIM, PRIM_SPRITE | PRIM_ABE)
+        gs(GS_RGBAQ, value_ops=rgba_ops(col, row))
+        gs(GS_XYZ2, value_ops=xy(0, y0))
+        gs(GS_XYZ2, value_ops=xy(0, y1, x_reg='s3'))
+        gs(GS_PRIM, PRIM_TRISTRIP | PRIM_IIP | PRIM_ABE)
+        gs(GS_XYZ2, value_ops=xy(0, y0, x_reg='s3'))
+        gs(GS_XYZ2, value_ops=xy(0, y1, x_reg='s3'))
+        ext(A.addiu('s3', 's3', 16 * FADE))
+        gs(GS_RGBAQ, rgba(col[:3], 0))
+        gs(GS_XYZ2, value_ops=xy(0, y0, x_reg='s3'))
+        gs(GS_XYZ2, value_ops=xy(0, y1, x_reg='s3'))
+        ext(A.addiu('s3', 's3', -16 * FADE))
+    # the SELECT button sprite (cap + SELECT label)
+    gs(GS_PRIM, PRIM_SPRITE | PRIM_ABE)               # blended: the fade changes its alpha
+    o(bal('draw_sprite'))
+    o(A.move('a0', 's4'))
+    o(bal('draw_sprite'))
+    o(A.addiu('a0', 's0', D_BTN_LABEL))
+    # title drop shadow, then white title
+    ext(A.move('a0', 's1'), *li('a1', gs_x(TITLE_X + 1)), *li('a2', gs_y(TITLE_Y + 1)),
+        *li('a3', rgb(SHADOW)), *li('t0', TITLE_SCALE[0]), *lookup('t2', ROW_SHADOW))
     o(bal('text'))
-    o(ori('t1', 'zero', LABEL_SCALE[1]))
+    o(ori('t1', 'zero', TITLE_SCALE[1]))
     ext(A.move('a0', 's1'), *li('a1', gs_x(TITLE_X)), *li('a2', gs_y(TITLE_Y)),
-        *li('a3', rgb(WHITE)), *li('t0', TITLE_SCALE[0]))
+        *li('a3', rgb(WHITE)), *li('t0', TITLE_SCALE[0]), *lookup('t2', ROW_TEXT))
     o(bal('text'))
     o(ori('t1', 'zero', TITLE_SCALE[1]))
     o('paint_end')
     ext(A.ld('ra', 0x00, 'sp'), A.ld('s1', 0x10, 'sp'), A.ld('s2', 0x20, 'sp'), A.ld('s3', 0x30, 'sp'),
-        A.ld('s4', 0x40, 'sp'), A.jr('ra'), A.addiu('sp', 'sp', 0x60))
+        A.ld('s4', 0x40, 'sp'), A.ld('s5', 0x50, 'sp'), A.ld('s6', 0x58, 'sp'),
+        A.jr('ra'), A.addiu('sp', 'sp', 0x60))
 
     # --- pick entry: replaces jal 0x129510 at 0x11C32C ---------------------
     o('pick')
@@ -532,13 +718,12 @@ def assemble():
         else:
             words.append(item)
         pc += 4
-    data = bytearray(D_BUF + BUF_CHARS + 4)
-    data[D_LABEL:D_LABEL + len(LABEL)] = LABEL.encode('ascii')
+    data = bytearray(D_SPRITES)
     for i, name in enumerate(NAMES):
         assert len(name) < 8
         data[D_NAMES + 8 * i:D_NAMES + 8 * i + len(name)] = name.encode('ascii')
-    assert D_LABEL + len(LABEL) < D_TICK and D_NAMES + 8 * len(NAMES) <= D_BUF
-    data = bytes(data)
+    assert D_NAMES + 8 * len(NAMES) <= D_BUF
+    data = bytes(data) + CAP_UP_BIN + CAP_DOWN_BIN + BTN_LABEL_BIN + ALPHA_BIN
     body = MAGIC + struct.pack('<I', 1) + struct.pack('<%dI' % len(words), *words) + data
     body += b'\0' * (-len(body) % 4)
     return body, labels
